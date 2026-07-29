@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Smart Personal Expense Tracker and Financial Analytics System">
+  <title>Smart Expense Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true"><i class="fa-solid fa-wallet"></i></div>
+        <div>
+          <h1>Smart Expense Tracker</h1>
+          <p>Track, Manage, and Grow Your Finances</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="installAppBtn" class="install-app-button hidden" type="button" title="Install Expense Tracker">
+          <i class="fa-solid fa-download"></i><span>Install App</span>
+        </button>
+        <button id="themeToggle" class="icon-button" type="button" aria-label="Switch theme" title="Switch theme">
+          <i class="fa-solid fa-moon"></i>
+        </button>
+      </div>
+    </header>
+
+    <main class="dashboard-container">
+      <section class="summary-grid" aria-label="Financial summary">
+        <article class="summary-card income-card">
+          <span class="summary-icon"><i class="fa-solid fa-arrow-trend-up"></i></span>
+          <div><p>Total Income</p><h2 id="totalIncome">₹0</h2><small>All recorded income</small></div>
+        </article>
+        <article class="summary-card expense-card">
+          <span class="summary-icon"><i class="fa-solid fa-arrow-trend-down"></i></span>
+          <div><p>Total Expense</p><h2 id="totalExpense">₹0</h2><small>All recorded expenses</small></div>
+        </article>
+        <article class="summary-card balance-card">
+          <span class="summary-icon"><i class="fa-solid fa-scale-balanced"></i></span>
+          <div><p>Current Balance</p><h2 id="currentBalance">₹0</h2><small>Income minus expenses</small></div>
+        </article>
+        <article class="summary-card savings-card">
+          <span class="summary-icon"><i class="fa-solid fa-piggy-bank"></i></span>
+          <div><p>Monthly Savings</p><h2 id="monthlySavings">₹0</h2><small>Current month balance</small></div>
+        </article>
+        <article class="summary-card percentage-card">
+          <span class="summary-icon"><i class="fa-solid fa-percent"></i></span>
+          <div><p>Savings Percentage</p><h2 id="savingsPercentage">0%</h2><small>Overall savings rate</small></div>
+        </article>
+      </section>
+
+      <section class="main-grid">
+        <article class="panel transaction-panel">
+          <div class="panel-heading">
+            <div><span class="eyebrow">Transaction Manager</span><h2 id="formTitle">Add Transaction</h2></div>
+            <button id="cancelEditBtn" class="text-button hidden" type="button">Cancel Edit</button>
+          </div>
+
+          <form id="transactionForm" novalidate>
+            <input type="hidden" id="editingId">
+            <div class="form-grid">
+              <div class="field-group full-width">
+                <label>Transaction Type</label>
+                <div class="segmented-control" role="radiogroup" aria-label="Transaction type">
+                  <label><input type="radio" name="type" value="income" checked><span><i class="fa-solid fa-plus"></i> Income</span></label>
+                  <label><input type="radio" name="type" value="expense"><span><i class="fa-solid fa-minus"></i> Expense</span></label>
+                </div>
+              </div>
+              <div class="field-group">
+                <label for="amount">Amount <span aria-hidden="true">*</span></label>
+                <div class="input-with-icon"><i class="fa-solid fa-indian-rupee-sign"></i><input id="amount" type="number" min="0.01" max="1000000000" step="0.01" placeholder="Enter amount" required></div>
+                <small class="error-message" id="amountError"></small>
+              </div>
+              <div class="field-group">
+                <label for="category">Category <span aria-hidden="true">*</span></label>
+                <select id="category" required></select>
+                <small class="error-message" id="categoryError"></small>
+              </div>
+              <div class="field-group">
+                <label for="transactionDate">Transaction Date <span aria-hidden="true">*</span></label>
+                <input id="transactionDate" type="date" required>
+                <small class="error-message" id="dateError"></small>
+              </div>
+              <div class="field-group">
+                <label for="description">Description or Note</label>
+                <input id="description" type="text" maxlength="120" placeholder="e.g., Monthly salary">
+                <small class="helper-text"><span id="descriptionCount">0</span>/120 characters</small>
+              </div>
+            </div>
+            <button id="submitTransactionBtn" class="primary-button full-button" type="submit"><i class="fa-solid fa-circle-plus"></i> Add Transaction</button>
+          </form>
+        </article>
+
+        <article class="panel budget-panel">
+          <div class="panel-heading">
+            <div><span class="eyebrow">Monthly Planning</span><h2>Budget Management</h2></div>
+            <i class="fa-solid fa-bullseye panel-icon" aria-hidden="true"></i>
+          </div>
+          <form id="budgetForm" class="budget-form" novalidate>
+            <label for="budgetAmount">Monthly Budget</label>
+            <div class="budget-input-row">
+              <div class="input-with-icon"><i class="fa-solid fa-indian-rupee-sign"></i><input id="budgetAmount" type="number" min="1" max="1000000000" step="0.01" placeholder="Set monthly budget"></div>
+              <button class="secondary-button" type="submit">Save</button>
+            </div>
+            <small class="error-message" id="budgetError"></small>
+          </form>
+          <div id="budgetEmpty" class="compact-empty"><i class="fa-solid fa-chart-pie"></i><p>No budget set. Add a monthly limit to monitor spending.</p></div>
+          <div id="budgetDetails" class="hidden">
+            <div class="budget-metrics">
+              <div><span>Monthly Expenses</span><strong id="budgetSpent">₹0</strong></div>
+              <div><span>Remaining</span><strong id="budgetRemaining">₹0</strong></div>
+            </div>
+            <div class="progress-track" aria-label="Budget utilisation"><div id="budgetProgress" class="progress-bar"></div></div>
+            <div class="budget-status-row"><span id="budgetPercentage">0% used</span><span id="budgetStatus" class="status-badge">Safe</span></div>
+            <p id="budgetMessage" class="budget-message"></p>
+          </div>
+        </article>
+      </section>
+
+      <section class="panel controls-panel">
+        <div class="panel-heading controls-heading">
+          <div><span class="eyebrow">Transaction Explorer</span><h2>Search, Filter and Sort</h2></div>
+          <div class="action-group">
+            <button id="exportAllBtn" class="secondary-button" type="button"><i class="fa-solid fa-file-csv"></i> Export All</button>
+            <button id="exportFilteredBtn" class="secondary-button" type="button"><i class="fa-solid fa-filter-circle-dollar"></i> Export Filtered</button>
+            <label class="secondary-button file-button" for="importCsv"><i class="fa-solid fa-file-import"></i> Import CSV</label>
+            <input id="importCsv" class="visually-hidden" type="file" accept=".csv,text/csv">
+          </div>
+        </div>
+        <div class="controls-grid">
+          <div class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="searchInput" type="search" placeholder="Search category, note, type or amount" aria-label="Search transactions"></div>
+          <select id="typeFilter" aria-label="Filter by transaction type"><option value="all">All Types</option><option value="income">Income</option><option value="expense">Expense</option></select>
+          <select id="categoryFilter" aria-label="Filter by category"><option value="all">All Categories</option></select>
+          <select id="dateFilter" aria-label="Filter by date"><option value="all">All Time</option><option value="today">Today</option><option value="week">This Week</option><option value="month">This Month</option><option value="custom">Custom Date Range</option></select>
+          <select id="sortOption" aria-label="Sort transactions"><option value="newest">Newest First</option><option value="oldest">Oldest First</option><option value="highest">Highest Amount</option><option value="lowest">Lowest Amount</option><option value="category">Category A–Z</option></select>
+        </div>
+        <div id="customDateRange" class="custom-date-range hidden">
+          <div><label for="startDate">From</label><input id="startDate" type="date"></div>
+          <div><label for="endDate">To</label><input id="endDate" type="date"></div>
+          <button id="clearFiltersBtn" class="text-button" type="button">Reset Filters</button>
+        </div>
+      </section>
+
+      <section class="panel history-panel">
+        <div class="panel-heading">
+          <div><span class="eyebrow">Activity Log</span><h2>Transaction History</h2><p id="transactionCount">0 transactions</p></div>
+          <button id="clearAllBtn" class="danger-button" type="button"><i class="fa-solid fa-trash-can"></i> Clear All</button>
+        </div>
+        <div id="transactionEmpty" class="empty-state"><i class="fa-solid fa-receipt"></i><h3>No transactions added yet</h3><p>Add your first income or expense to start tracking your finances.</p></div>
+        <div id="noResults" class="empty-state hidden"><i class="fa-solid fa-magnifying-glass"></i><h3>No matching transactions</h3><p>Try changing the search term or filter selection.</p></div>
+        <div id="transactionTableWrapper" class="table-wrapper hidden">
+          <table>
+            <thead><tr><th>Transaction</th><th>Date</th><th>Type</th><th>Amount</th><th>Actions</th></tr></thead>
+            <tbody id="transactionTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="analytics-section">
+        <div class="section-heading"><span class="eyebrow">Visual Analytics</span><h2>Financial Analytics Dashboard</h2></div>
+        <div class="charts-grid">
+          <article class="panel chart-card"><div class="chart-title"><h3>Income vs Expense</h3><p>Overall distribution</p></div><div class="chart-container"><canvas id="incomeExpenseChart"></canvas><div class="chart-empty hidden">No financial data available.</div></div></article>
+          <article class="panel chart-card"><div class="chart-title"><h3>Expense by Category</h3><p>Where your money goes</p></div><div class="chart-container"><canvas id="categoryChart"></canvas><div class="chart-empty hidden">No expense category data available.</div></div></article>
+          <article class="panel chart-card wide-chart"><div class="chart-title"><h3>Monthly Income and Expense</h3><p>Last six months comparison</p></div><div class="chart-container"><canvas id="monthlyChart"></canvas><div class="chart-empty hidden">Add dated transactions to view monthly analytics.</div></div></article>
+          <article class="panel chart-card wide-chart"><div class="chart-title"><h3>Spending Trend</h3><p>Expense movement over time</p></div><div class="chart-container"><canvas id="trendChart"></canvas><div class="chart-empty hidden">No expense trend data available.</div></div></article>
+        </div>
+      </section>
+
+      <section class="advanced-section">
+        <div class="section-heading"><span class="eyebrow">Advanced Finance Tools</span><h2>Personal Finance Management Suite</h2></div>
+        <div class="advanced-grid">
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Goal Planning</span><h2>Savings Goals</h2></div><i class="fa-solid fa-trophy panel-icon"></i></div>
+            <form id="goalForm" class="mini-form">
+              <input id="goalName" required maxlength="50" placeholder="Goal name (e.g., Laptop)">
+              <input id="goalTarget" required type="number" min="1" placeholder="Target amount">
+              <input id="goalSaved" required type="number" min="0" placeholder="Amount saved">
+              <input id="goalDate" type="date">
+              <button class="primary-button" type="submit">Add Goal</button>
+            </form>
+            <div id="goalsList" class="stack-list"></div>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Payment Planning</span><h2>Bill Reminders</h2></div><i class="fa-solid fa-bell panel-icon"></i></div>
+            <form id="billForm" class="mini-form">
+              <input id="billName" required maxlength="50" placeholder="Bill name">
+              <input id="billAmount" required type="number" min="1" placeholder="Amount">
+              <input id="billDueDate" required type="date">
+              <button class="primary-button" type="submit">Add Reminder</button>
+            </form>
+            <div id="billsList" class="stack-list"></div>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Recurring Costs</span><h2>Subscription Tracker</h2></div><i class="fa-solid fa-repeat panel-icon"></i></div>
+            <form id="subscriptionForm" class="mini-form">
+              <input id="subscriptionName" required maxlength="50" placeholder="Subscription name">
+              <input id="subscriptionAmount" required type="number" min="1" placeholder="Monthly amount">
+              <select id="subscriptionCategory"><option>Entertainment</option><option>Bills</option><option>Education</option><option>Other Expense</option></select>
+              <button class="primary-button" type="submit">Add Subscription</button>
+            </form>
+            <div class="mini-metrics"><span>Monthly <strong id="subscriptionMonthly">₹0</strong></span><span>Yearly <strong id="subscriptionYearly">₹0</strong></span></div>
+            <div id="subscriptionsList" class="stack-list"></div>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Financial Position</span><h2>Net Worth Tracker</h2></div><i class="fa-solid fa-landmark panel-icon"></i></div>
+            <form id="netWorthForm" class="mini-form">
+              <input id="assetsAmount" type="number" min="0" placeholder="Total assets">
+              <input id="liabilitiesAmount" type="number" min="0" placeholder="Total liabilities">
+              <button class="primary-button" type="submit">Save Net Worth</button>
+            </form>
+            <div class="net-worth-result"><span>Assets <strong id="assetsValue">₹0</strong></span><span>Liabilities <strong id="liabilitiesValue">₹0</strong></span><span>Net Worth <strong id="netWorthValue">₹0</strong></span></div>
+          </article>
+
+          <article class="panel advanced-card wide-advanced">
+            <div class="panel-heading"><div><span class="eyebrow">Annual Review</span><h2>Yearly Analytics</h2></div><select id="analyticsYear" aria-label="Analytics year"></select></div>
+            <div id="yearlyMetrics" class="yearly-metrics"></div>
+            <div class="chart-container advanced-chart"><canvas id="yearlyChart"></canvas><div class="chart-empty hidden">No yearly data available.</div></div>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Financial Wellness</span><h2>Health Score</h2></div><i class="fa-solid fa-heart-pulse panel-icon"></i></div>
+            <div class="score-ring" id="healthScoreRing"><strong id="healthScore">0</strong><span>/100</span></div>
+            <h3 id="healthStatus">No Data</h3>
+            <p id="healthExplanation" class="helper-text">Add income, expenses and a budget to calculate your score.</p>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Data Safety</span><h2>Backup and Restore</h2></div><i class="fa-solid fa-shield-halved panel-icon"></i></div>
+            <div class="button-stack">
+              <button id="downloadBackupBtn" class="secondary-button" type="button"><i class="fa-solid fa-download"></i> Download Backup</button>
+              <label class="secondary-button file-button" for="restoreBackupInput"><i class="fa-solid fa-upload"></i> Restore Backup</label>
+              <input id="restoreBackupInput" class="visually-hidden" type="file" accept="application/json,.json">
+              <button id="downloadPdfBtn" class="primary-button" type="button"><i class="fa-solid fa-file-pdf"></i> Download PDF Report</button>
+            </div>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Profiles</span><h2>Multiple Profiles</h2></div><i class="fa-solid fa-users panel-icon"></i></div>
+            <form id="profileForm" class="inline-form"><input id="profileName" maxlength="30" placeholder="New profile name" required><button class="primary-button" type="submit">Add</button></form>
+            <select id="profileSelect" aria-label="Active profile"></select>
+            <p class="helper-text">Transactions and advanced data are separated for each profile.</p>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Privacy</span><h2>PIN Lock</h2></div><i class="fa-solid fa-lock panel-icon"></i></div>
+            <form id="pinForm" class="inline-form"><input id="pinInput" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="4-digit PIN"><button class="primary-button" type="submit">Set / Change</button></form>
+            <button id="lockNowBtn" class="secondary-button full-button" type="button">Lock Now</button>
+            <p class="helper-text">Basic browser privacy only; not bank-level security.</p>
+          </article>
+
+          <article class="panel advanced-card">
+            <div class="panel-heading"><div><span class="eyebrow">Quick Entry</span><h2>Voice Transaction</h2></div><i class="fa-solid fa-microphone panel-icon"></i></div>
+            <button id="voiceEntryBtn" class="primary-button full-button" type="button"><i class="fa-solid fa-microphone"></i> Start Voice Entry</button>
+            <p id="voiceStatus" class="helper-text">Say: “Add food expense 500 rupees”.</p>
+          </article>
+
+          <article class="panel advanced-card wide-advanced">
+            <div class="panel-heading"><div><span class="eyebrow">Actionable Advice</span><h2>Smart Suggestions</h2></div><i class="fa-solid fa-brain panel-icon"></i></div>
+            <div id="smartSuggestions" class="insights-grid"></div>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel insights-panel">
+        <div class="panel-heading"><div><span class="eyebrow">Automatic Analysis</span><h2>Smart Financial Insights</h2></div><i class="fa-solid fa-wand-magic-sparkles panel-icon" aria-hidden="true"></i></div>
+        <div id="insightsEmpty" class="empty-state compact"><i class="fa-solid fa-lightbulb"></i><h3>Insights will appear here</h3><p>Add transactions to receive useful financial observations.</p></div>
+        <div id="insightsGrid" class="insights-grid hidden"></div>
+      </section>
+    </main>
+
+    <footer><p>Smart Personal Expense Tracker and Financial Analytics System</p><small>Frontend-only • Chart.js • LocalStorage • Responsive Design</small></footer>
+  </div>
+
+  <div id="confirmModal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+      <h2 id="modalTitle">Confirm action</h2>
+      <p id="modalMessage">Are you sure?</p>
+      <div class="modal-actions"><button id="modalCancel" class="secondary-button" type="button">Cancel</button><button id="modalConfirm" class="danger-button" type="button">Confirm</button></div>
+    </div>
+  </div>
+
+  <div id="pinLockOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card"><div class="modal-icon"><i class="fa-solid fa-lock"></i></div><h2>Application Locked</h2><p>Enter your 4-digit PIN to continue.</p><input id="unlockPinInput" inputmode="numeric" maxlength="4" placeholder="PIN"><button id="unlockBtn" class="primary-button full-button" type="button">Unlock</button><small id="unlockError" class="error-message"></small></div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
