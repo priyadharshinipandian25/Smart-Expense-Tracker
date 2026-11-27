@@ -1,1054 +1,2858 @@
+
 'use strict';
 
-const STORAGE_KEYS = {
+/* =========================================================
+   SMART EXPENSE TRACKER
+   Complete Corrected Application JavaScript
+   ========================================================= */
+
+/* ---------- 1. STORAGE ---------- */
+
+const STORAGE = {
   transactions: 'smartExpenseTrackerTransactions',
-  legacyTransactions: ['transactions', 'expenseTrackerTransactions'],
   theme: 'smartExpenseTrackerTheme',
-  legacyTheme: ['theme', 'expenseTrackerTheme'],
-  budget: 'smartExpenseTrackerBudget'
+  budget: 'smartExpenseTrackerBudget',
+  goals: 'smartExpenseTrackerGoals',
+  bills: 'smartExpenseTrackerBills',
+  subscriptions: 'smartExpenseTrackerSubscriptions',
+  networth: 'smartExpenseTrackerNetWorth',
+  profiles: 'smartExpenseTrackerProfiles',
+  activeProfile: 'smartExpenseTrackerActiveProfile',
+  pin: 'smartExpenseTrackerPin'
 };
 
 const CATEGORIES = {
-  income: ['Salary', 'Freelance', 'Business', 'Investment', 'Bonus', 'Gift', 'Other Income'],
-  expense: ['Food', 'Travel', 'Shopping', 'Bills', 'Rent', 'Education', 'Healthcare', 'Entertainment', 'Groceries', 'Personal Care', 'Other Expense']
+  income: [
+    'Salary', 'Freelance', 'Business', 'Investment',
+    'Bonus', 'Gift', 'Other Income'
+  ],
+  expense: [
+    'Food', 'Travel', 'Shopping', 'Bills',
+    'Entertainment', 'Healthcare', 'Education',
+    'Groceries', 'Rent', 'Other Expense'
+  ]
 };
 
 const CATEGORY_ICONS = {
-  Salary: 'fa-briefcase', Freelance: 'fa-laptop-code', Business: 'fa-building', Investment: 'fa-chart-line', Bonus: 'fa-gift', Gift: 'fa-gift',
-  Food: 'fa-utensils', Travel: 'fa-plane', Shopping: 'fa-bag-shopping', Bills: 'fa-file-invoice-dollar', Rent: 'fa-house', Education: 'fa-graduation-cap',
-  Healthcare: 'fa-heart-pulse', Entertainment: 'fa-film', Groceries: 'fa-basket-shopping', 'Personal Care': 'fa-spa',
-  'Other Income': 'fa-circle-plus', 'Other Expense': 'fa-circle-minus', Others: 'fa-ellipsis'
+  Salary: '💼',
+  Freelance: '💻',
+  Business: '🏢',
+  Investment: '📈',
+  Bonus: '🎁',
+  Gift: '🎀',
+  'Other Income': '💰',
+  Food: '🍔',
+  Travel: '🚕',
+  Shopping: '🛍️',
+  Bills: '🧾',
+  Entertainment: '🎬',
+  Healthcare: '🏥',
+  Education: '📚',
+  Groceries: '🛒',
+  Rent: '🏠',
+  'Other Expense': '💳'
 };
 
-const state = {
-  transactions: [],
-  filteredTransactions: [],
-  budget: 0,
-  charts: {},
-  pendingConfirmAction: null
+const PAGE_INFO = {
+  dashboard: {
+    title: 'Dashboard',
+    subtitle: 'Your financial overview at a glance'
+  },
+  transactions: {
+    title: 'Transactions',
+    subtitle: 'Manage all your income and expenses'
+  },
+  budget: {
+    title: 'Budget Management',
+    subtitle: 'Plan your monthly spending'
+  },
+  analytics: {
+    title: 'Analytics',
+    subtitle: 'Understand your financial patterns'
+  },
+  goals: {
+    title: 'Savings Goals',
+    subtitle: 'Track your savings targets'
+  },
+  bills: {
+    title: 'Bill Reminders',
+    subtitle: 'Keep track of upcoming payments'
+  },
+  subscriptions: {
+    title: 'Subscriptions',
+    subtitle: 'Manage recurring payments'
+  },
+  networth: {
+    title: 'Net Worth',
+    subtitle: 'Track your assets and liabilities'
+  },
+  insights: {
+    title: 'Smart Insights',
+    subtitle: 'Understand your financial health'
+  },
+  settings: {
+    title: 'Settings',
+    subtitle: 'Manage your profile and preferences'
+  }
 };
 
-const el = {};
+/* ---------- 2. APPLICATION STATE ---------- */
+
+let transactions = [];
+let goals = [];
+let bills = [];
+let subscriptions = [];
+let budget = 0;
+let netWorth = { assets: 0, liabilities: 0 };
+let charts = {};
+let pendingConfirmAction = null;
 let deferredInstallPrompt = null;
+let activePage = 'dashboard';
+let profiles = ['Default'];
+let activeProfile = 'Default';
 
-function initializeApp() {
-  cacheElements();
-  loadTheme();
-  state.transactions = loadTransactions();
-  state.budget = loadBudget();
-  bindEvents();
-  setDefaultDate();
-  populateCategoryOptions('income');
-  populateCategoryFilter();
-  refreshApplication();
-  initializeAdvancedModules();
-}
+const $ = id => document.getElementById(id);
 
-function cacheElements() {
-  const ids = [
-    'themeToggle','installAppBtn','transactionForm','editingId','formTitle','cancelEditBtn','submitTransactionBtn','amount','category','transactionDate','description','descriptionCount',
-    'amountError','categoryError','dateError','budgetForm','budgetAmount','budgetError','budgetEmpty','budgetDetails','budgetSpent','budgetRemaining','budgetProgress','budgetPercentage','budgetStatus','budgetMessage',
-    'searchInput','typeFilter','categoryFilter','dateFilter','sortOption','customDateRange','startDate','endDate','clearFiltersBtn','transactionCount','transactionEmpty','noResults','transactionTableWrapper','transactionTableBody','clearAllBtn',
-    'totalIncome','totalExpense','currentBalance','monthlySavings','savingsPercentage','exportAllBtn','exportFilteredBtn','importCsv','insightsEmpty','insightsGrid',
-    'confirmModal','modalTitle','modalMessage','modalCancel','modalConfirm','toastContainer','incomeExpenseChart','categoryChart','monthlyChart','trendChart'
-  ];
-  ids.forEach(id => { el[id] = document.getElementById(id); });
-}
+/* ---------- 3. STORAGE HELPERS ---------- */
 
-function bindEvents() {
-  el.transactionForm.addEventListener('submit', handleTransactionSubmit);
-  document.querySelectorAll('input[name="type"]').forEach(radio => radio.addEventListener('change', event => populateCategoryOptions(event.target.value)));
-  el.description.addEventListener('input', () => { el.descriptionCount.textContent = el.description.value.length; });
-  el.cancelEditBtn.addEventListener('click', resetTransactionForm);
-  el.budgetForm.addEventListener('submit', handleBudgetSubmit);
-  el.themeToggle.addEventListener('click', toggleTheme);
-  [el.searchInput, el.typeFilter, el.categoryFilter, el.dateFilter, el.sortOption, el.startDate, el.endDate].forEach(control => {
-    control.addEventListener(control === el.searchInput ? 'input' : 'change', handleFilterChange);
-  });
-  el.clearFiltersBtn.addEventListener('click', resetFilters);
-  el.clearAllBtn.addEventListener('click', () => requestConfirmation('Clear all transactions?', 'This permanently removes every transaction. Your saved budget and theme will remain.', clearAllTransactions));
-  el.modalCancel.addEventListener('click', closeConfirmModal);
-  el.modalConfirm.addEventListener('click', executeConfirmedAction);
-  el.confirmModal.addEventListener('click', event => { if (event.target === el.confirmModal) closeConfirmModal(); });
-  el.exportAllBtn.addEventListener('click', () => exportToCSV(state.transactions, 'all'));
-  el.exportFilteredBtn.addEventListener('click', () => exportToCSV(state.filteredTransactions, 'filtered'));
-  el.importCsv.addEventListener('change', importFromCSV);
-  el.transactionTableBody.addEventListener('click', handleTableAction);
-  window.addEventListener('resize', debounce(updateCharts, 200));
-
-  window.addEventListener('beforeinstallprompt', event => {
-    event.preventDefault();
-    deferredInstallPrompt = event;
-    el.installAppBtn?.classList.remove('hidden');
-  });
-
-  el.installAppBtn?.addEventListener('click', async () => {
-    if (!deferredInstallPrompt) {
-      showToast('Use the browser menu and choose Apps → Install this site as an app.', 'info');
-      return;
-    }
-    deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    el.installAppBtn.classList.add('hidden');
-    showToast(choice.outcome === 'accepted' ? 'App installation started.' : 'Installation cancelled.', choice.outcome === 'accepted' ? 'success' : 'info');
-  });
-
-  window.addEventListener('appinstalled', () => {
-    deferredInstallPrompt = null;
-    el.installAppBtn?.classList.add('hidden');
-    showToast('Smart Expense Tracker installed successfully.', 'success');
-  });
-}
-
-function loadTransactions() {
-  let raw = localStorage.getItem(STORAGE_KEYS.transactions);
-  if (!raw) {
-    for (const key of STORAGE_KEYS.legacyTransactions) {
-      raw = localStorage.getItem(key);
-      if (raw) break;
-    }
-  }
-  if (!raw) return [];
+function readStorage(key, fallback) {
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) throw new Error('Transaction data is not an array.');
-    const normalized = parsed.map(normalizeTransaction).filter(Boolean);
-    localStorage.setItem(STORAGE_KEYS.transactions, JSON.stringify(normalized));
-    return normalized;
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
   } catch (error) {
-    console.error(error);
-    setTimeout(() => showToast('Stored transaction data was corrupted. The application recovered with an empty transaction list.', 'warning'), 100);
-    return [];
+    console.error('Storage read error:', error);
+    return fallback;
   }
 }
 
-function normalizeTransaction(item, index = 0) {
-  if (!item || typeof item !== 'object') return null;
-  const amount = Number(item.amount);
-  if (!Number.isFinite(amount) || amount <= 0) return null;
-  let type = String(item.type || '').toLowerCase();
-  if (!['income', 'expense'].includes(type)) {
-    type = item.amount < 0 || String(item.category).toLowerCase().includes('expense') ? 'expense' : 'income';
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    console.error('Storage error:', error);
+    showToast(
+      'Unable to save data. Browser storage may be full.',
+      'error'
+    );
   }
-  const date = isValidDateString(item.date) ? item.date : toISODate(new Date(item.createdAt || Date.now()));
-  return {
-    id: String(item.id || `legacy-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`),
-    type,
-    amount: Math.abs(amount),
-    category: String(item.category || (type === 'income' ? 'Other Income' : 'Other Expense')),
-    date,
-    description: String(item.description || item.note || '').slice(0, 120),
-    createdAt: Number(item.createdAt) || Date.now()
-  };
+}
+
+function generateId() {
+  return window.crypto?.randomUUID
+    ? window.crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/* ---------- 4. PROFILE-AWARE STORAGE ---------- */
+
+function profileKey(baseKey) {
+  if (activeProfile === 'Default') return baseKey;
+
+  return `${baseKey}_${activeProfile.replace(/[^a-z0-9]/gi, '_')}`;
 }
 
 function saveTransactions() {
-  try {
-    localStorage.setItem(STORAGE_KEYS.transactions, JSON.stringify(state.transactions));
-    if (typeof saveCurrentProfileSnapshot === 'function') saveCurrentProfileSnapshot();
-    return true;
-  } catch (error) {
-    console.error(error);
-    showToast('Unable to save transactions in LocalStorage.', 'error');
-    return false;
-  }
+  writeStorage(profileKey(STORAGE.transactions), transactions);
 }
 
-function loadBudget() {
-  try {
-    const value = Number(localStorage.getItem(STORAGE_KEYS.budget));
-    return Number.isFinite(value) && value > 0 ? value : 0;
-  } catch (error) {
-    showToast('Unable to load the saved monthly budget.', 'warning');
-    return 0;
-  }
+function saveGoals() {
+  writeStorage(profileKey(STORAGE.goals), goals);
+}
+
+function saveBills() {
+  writeStorage(profileKey(STORAGE.bills), bills);
+}
+
+function saveSubscriptions() {
+  writeStorage(profileKey(STORAGE.subscriptions), subscriptions);
 }
 
 function saveBudget() {
-  try {
-    localStorage.setItem(STORAGE_KEYS.budget, String(state.budget));
-    if (typeof saveCurrentProfileSnapshot === 'function') saveCurrentProfileSnapshot();
-    return true;
-  } catch (error) {
-    showToast('Unable to save the monthly budget.', 'error');
-    return false;
+  writeStorage(profileKey(STORAGE.budget), budget);
+}
+
+function saveNetWorth() {
+  writeStorage(profileKey(STORAGE.networth), netWorth);
+}
+
+function loadProfileData() {
+  transactions = readStorage(profileKey(STORAGE.transactions), []);
+  goals = readStorage(profileKey(STORAGE.goals), []);
+  bills = readStorage(profileKey(STORAGE.bills), []);
+  subscriptions = readStorage(profileKey(STORAGE.subscriptions), []);
+
+  budget = Number(readStorage(profileKey(STORAGE.budget), 0)) || 0;
+
+  netWorth = readStorage(profileKey(STORAGE.networth), {
+    assets: 0,
+    liabilities: 0
+  });
+
+  if (!Array.isArray(transactions)) transactions = [];
+  if (!Array.isArray(goals)) goals = [];
+  if (!Array.isArray(bills)) bills = [];
+  if (!Array.isArray(subscriptions)) subscriptions = [];
+
+  if (!netWorth || typeof netWorth !== 'object') {
+    netWorth = { assets: 0, liabilities: 0 };
+  }
+
+  netWorth = {
+    assets: Number(netWorth.assets) || 0,
+    liabilities: Number(netWorth.liabilities) || 0
+  };
+}
+
+/* ---------- 5. GENERAL HELPERS ---------- */
+
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  })[character]);
+}
+
+function formatCurrency(value) {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2
+  }).format(Number(value) || 0);
+}
+
+function localDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
+}
+
+function getCurrentMonthTransactions() {
+  const month = localDateString().slice(0, 7);
+
+  return transactions.filter(item =>
+    item.date?.startsWith(month)
+  );
+}
+
+function getIncome(items = transactions) {
+  return items
+    .filter(item => item.type === 'income')
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+}
+
+function getExpense(items = transactions) {
+  return items
+    .filter(item => item.type === 'expense')
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+}
+
+function showToast(message, type = 'success') {
+  const container = $('toastContainer');
+
+  if (!container) {
+    console.log(message);
+    return;
+  }
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => toast.classList.add('show'));
+
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => toast.remove(), 300);
+  }, 3000);
+}
+
+function askConfirmation(title, message, callback) {
+  const modal = $('confirmModal');
+
+  if (!modal) {
+    if (window.confirm(message)) callback();
+    return;
+  }
+
+  $('modalTitle').textContent = title;
+  $('modalMessage').textContent = message;
+
+  pendingConfirmAction = callback;
+
+  modal.classList.remove('hidden');
+  modal.setAttribute('aria-hidden', 'false');
+}
+
+function closeConfirmation() {
+  const modal = $('confirmModal');
+
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  pendingConfirmAction = null;
+}
+
+function setText(id, value) {
+  const element = $(id);
+
+  if (element) element.textContent = value;
+}
+
+function setHTML(id, value) {
+  const element = $(id);
+
+  if (element) element.innerHTML = value;
+}
+
+function setDefaultDate() {
+  if ($('transactionDate') && !$('transactionDate').value) {
+    $('transactionDate').value = localDateString();
+  }
+
+  if ($('billDueDate') && !$('billDueDate').value) {
+    $('billDueDate').value = localDateString();
   }
 }
+
+/* ---------- 6. NAVIGATION ---------- */
+
+function navigateToPage(pageName) {
+  if (!PAGE_INFO[pageName]) return;
+
+  activePage = pageName;
+
+  document.querySelectorAll('.app-page').forEach(page => {
+    const isTarget = page.dataset.page === pageName;
+
+    page.classList.toggle('active-page', isTarget);
+    page.classList.toggle('hidden', !isTarget);
+  });
+
+  document.querySelectorAll('[data-page-target]').forEach(link => {
+    const isActive = link.dataset.pageTarget === pageName;
+
+    link.classList.toggle('active', isActive);
+    link.classList.toggle('active-link', isActive);
+
+    if (isActive) {
+      link.setAttribute('aria-current', 'page');
+    } else {
+      link.removeAttribute('aria-current');
+    }
+  });
+
+  setText('pageTitle', PAGE_INFO[pageName].title);
+  setText('pageSubtitle', PAGE_INFO[pageName].subtitle);
+
+  closeSidebar();
+
+  if (pageName === 'analytics') renderCharts();
+  if (pageName === 'dashboard') renderDashboard();
+
+  window.scrollTo({
+    top: 0,
+    behavior: 'smooth'
+  });
+}
+
+function openSidebar() {
+  const sidebar = $('sidebar');
+
+  if (sidebar) {
+    sidebar.classList.add('sidebar-open');
+  }
+
+  document.body.classList.add('sidebar-open');
+}
+
+function closeSidebar() {
+  const sidebar = $('sidebar');
+
+  if (sidebar) {
+    sidebar.classList.remove('sidebar-open');
+  }
+
+  document.body.classList.remove('sidebar-open');
+}
+
+function initializeNavigation() {
+  document.querySelectorAll('[data-page-target]').forEach(button => {
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      navigateToPage(button.dataset.pageTarget);
+    });
+  });
+
+  $('menuToggle')?.addEventListener('click', () => {
+    const sidebar = $('sidebar');
+
+    if (sidebar?.classList.contains('sidebar-open')) {
+      closeSidebar();
+    } else {
+      openSidebar();
+    }
+  });
+
+  document.addEventListener('click', event => {
+    const sidebar = $('sidebar');
+    const menuToggle = $('menuToggle');
+
+    if (!sidebar || !sidebar.classList.contains('sidebar-open')) {
+      return;
+    }
+
+    if (
+      !sidebar.contains(event.target) &&
+      !menuToggle?.contains(event.target)
+    ) {
+      closeSidebar();
+    }
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      closeSidebar();
+      closeConfirmation();
+    }
+  });
+
+  navigateToPage('dashboard');
+}
+
+/* ---------- 7. THEME ---------- */
 
 function loadTheme() {
-  let theme = localStorage.getItem(STORAGE_KEYS.theme);
-  if (!theme) {
-    for (const key of STORAGE_KEYS.legacyTheme) {
-      theme = localStorage.getItem(key);
-      if (theme) break;
-    }
-  }
-  if (!['light', 'dark'].includes(theme)) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  applyTheme(theme);
-}
+  const savedTheme = readStorage(STORAGE.theme, 'dark');
+  const theme = savedTheme === 'light' ? 'light' : 'dark';
 
-function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  el.themeToggle.innerHTML = `<i class="fa-solid ${theme === 'dark' ? 'fa-sun' : 'fa-moon'}"></i>`;
-  el.themeToggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
-  try { localStorage.setItem(STORAGE_KEYS.theme, theme); } catch (error) { console.error(error); }
+  document.body.dataset.theme = theme;
 }
 
 function toggleTheme() {
-  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-  updateCharts();
+  const current = readStorage(STORAGE.theme, 'dark');
+  const next = current === 'dark' ? 'light' : 'dark';
+
+  writeStorage(STORAGE.theme, next);
+
+  document.documentElement.dataset.theme = next;
+  document.body.dataset.theme = next;
+
+  showToast(`${next === 'dark' ? 'Dark' : 'Light'} theme enabled`);
+
+  renderCharts();
 }
 
-function setDefaultDate() { el.transactionDate.value = toISODate(new Date()); }
+/* ---------- 8. TRANSACTION FORM ---------- */
 
-function populateCategoryOptions(type, selected = '') {
-  el.category.replaceChildren();
-  const placeholder = new Option('Select category', '');
-  placeholder.disabled = true;
-  placeholder.selected = !selected;
-  el.category.add(placeholder);
-  CATEGORIES[type].forEach(category => el.category.add(new Option(category, category, false, category === selected)));
+function getSelectedType() {
+  return document.querySelector(
+    'input[name="type"]:checked'
+  )?.value || 'expense';
 }
 
-function populateCategoryFilter() {
-  const current = el.categoryFilter.value || 'all';
-  el.categoryFilter.replaceChildren(new Option('All Categories', 'all'));
-  const categories = [...new Set([...CATEGORIES.income, ...CATEGORIES.expense, ...state.transactions.map(item => item.category)])].sort();
-  categories.forEach(category => el.categoryFilter.add(new Option(category, category)));
-  el.categoryFilter.value = categories.includes(current) ? current : 'all';
+function populateCategoryOptions(selected = '') {
+  const categorySelect = $('category');
+
+  if (!categorySelect) return;
+
+  const type = getSelectedType();
+  const options = CATEGORIES[type] || CATEGORIES.expense;
+
+  categorySelect.innerHTML =
+    '<option value="">Select category</option>' +
+    options.map(category =>
+      `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`
+    ).join('');
+
+  if (selected && options.includes(selected)) {
+    categorySelect.value = selected;
+  }
+}
+
+function resetTransactionForm() {
+  $('transactionForm')?.reset();
+
+  if ($('editingId')) $('editingId').value = '';
+
+  const expenseRadio = document.querySelector(
+    'input[name="type"][value="expense"]'
+  );
+
+  if (expenseRadio) expenseRadio.checked = true;
+
+  populateCategoryOptions();
+  setDefaultDate();
+
+  setText('formTitle', 'Add Transaction');
+  setText('submitTransactionBtn', 'Add Transaction');
+
+  $('cancelEditBtn')?.classList.add('hidden');
+
+  ['amountError', 'categoryError', 'dateError'].forEach(id => {
+    setText(id, '');
+  });
+
+  setText('descriptionCount', '0');
+}
+
+function validateTransaction() {
+  let valid = true;
+
+  const amount = Number($('amount')?.value);
+  const category = $('category')?.value;
+  const date = $('transactionDate')?.value;
+
+  setText('amountError', '');
+  setText('categoryError', '');
+  setText('dateError', '');
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    setText('amountError', 'Enter a valid amount greater than zero.');
+    valid = false;
+  }
+
+  if (!category) {
+    setText('categoryError', 'Please select a category.');
+    valid = false;
+  }
+
+  if (!date || Number.isNaN(new Date(`${date}T00:00:00`).getTime())) {
+    setText('dateError', 'Please select a valid date.');
+    valid = false;
+  }
+
+  return valid;
 }
 
 function handleTransactionSubmit(event) {
   event.preventDefault();
-  clearFormErrors();
-  const type = document.querySelector('input[name="type"]:checked').value;
-  const amount = Number(el.amount.value);
-  const category = el.category.value;
-  const date = el.transactionDate.value;
-  const description = el.description.value.trim();
-  if (!validateTransaction({ amount, category, date })) return;
 
-  const editingId = el.editingId.value;
+  if (!validateTransaction()) return;
+
+  const editingId = $('editingId')?.value;
+
+  const transaction = {
+    id: editingId || generateId(),
+    type: getSelectedType(),
+    amount: Number($('amount').value),
+    category: $('category').value,
+    date: $('transactionDate').value,
+    description: $('description')?.value.trim() || '',
+    createdAt: new Date().toISOString()
+  };
+
   if (editingId) {
-    const index = state.transactions.findIndex(item => item.id === editingId);
-    if (index === -1) return showToast('The selected transaction could not be found.', 'error');
-    state.transactions[index] = { ...state.transactions[index], type, amount, category, date, description };
-    if (saveTransactions()) showToast('Transaction updated successfully.', 'success');
+    transactions = transactions.map(item =>
+      item.id === editingId
+        ? { ...item, ...transaction }
+        : item
+    );
+
+    showToast('Transaction updated successfully');
   } else {
-    state.transactions.push({ id: generateId(), type, amount, category, date, description, createdAt: Date.now() });
-    if (saveTransactions()) showToast('Transaction added successfully.', 'success');
+    transactions.unshift(transaction);
+    showToast('Transaction added successfully');
   }
+
+  saveTransactions();
+
   resetTransactionForm();
-  populateCategoryFilter();
   refreshApplication();
 }
 
-function validateTransaction({ amount, category, date }) {
-  let valid = true;
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000) {
-    el.amountError.textContent = 'Enter a valid positive amount up to ₹1,00,00,00,000.';
-    valid = false;
-  }
-  if (!category) { el.categoryError.textContent = 'Please select a category.'; valid = false; }
-  if (!isValidDateString(date)) { el.dateError.textContent = 'Please select a valid date.'; valid = false; }
-  if (!valid) showToast('Please correct the highlighted fields.', 'error');
-  return valid;
-}
-
-function clearFormErrors() { el.amountError.textContent = ''; el.categoryError.textContent = ''; el.dateError.textContent = ''; }
-
 function editTransaction(id) {
-  const transaction = state.transactions.find(item => item.id === id);
-  if (!transaction) return;
-  el.editingId.value = transaction.id;
-  document.querySelector(`input[name="type"][value="${transaction.type}"]`).checked = true;
-  populateCategoryOptions(transaction.type, transaction.category);
-  el.amount.value = transaction.amount;
-  el.transactionDate.value = transaction.date;
-  el.description.value = transaction.description;
-  el.descriptionCount.textContent = transaction.description.length;
-  el.formTitle.textContent = 'Edit Transaction';
-  el.submitTransactionBtn.innerHTML = '<i class="fa-solid fa-floppy-disk"></i> Save Changes';
-  el.cancelEditBtn.classList.remove('hidden');
-  el.transactionForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  el.amount.focus();
-}
+  const item = transactions.find(transaction => transaction.id === id);
 
-function resetTransactionForm() {
-  el.transactionForm.reset();
-  el.editingId.value = '';
-  document.querySelector('input[name="type"][value="income"]').checked = true;
-  populateCategoryOptions('income');
-  setDefaultDate();
-  el.descriptionCount.textContent = '0';
-  el.formTitle.textContent = 'Add Transaction';
-  el.submitTransactionBtn.innerHTML = '<i class="fa-solid fa-circle-plus"></i> Add Transaction';
-  el.cancelEditBtn.classList.add('hidden');
-  clearFormErrors();
+  if (!item) return;
+
+  const radio = document.querySelector(
+    `input[name="type"][value="${item.type}"]`
+  );
+
+  if (radio) radio.checked = true;
+
+  populateCategoryOptions(item.category);
+
+  $('editingId').value = item.id;
+  $('amount').value = item.amount;
+  $('category').value = item.category;
+  $('transactionDate').value = item.date;
+  $('description').value = item.description || '';
+
+  setText('descriptionCount', String(
+    $('description')?.value.length || 0
+  ));
+
+  setText('formTitle', 'Edit Transaction');
+  setText('submitTransactionBtn', 'Update Transaction');
+
+  $('cancelEditBtn')?.classList.remove('hidden');
+
+  navigateToPage('transactions');
+
+  $('amount')?.focus();
 }
 
 function deleteTransaction(id) {
-  state.transactions = state.transactions.filter(item => item.id !== id);
-  if (saveTransactions()) showToast('Transaction deleted successfully.', 'success');
-  populateCategoryFilter();
-  refreshApplication();
+  askConfirmation(
+    'Delete Transaction',
+    'Are you sure you want to delete this transaction?',
+    () => {
+      transactions = transactions.filter(item => item.id !== id);
+
+      saveTransactions();
+      closeConfirmation();
+      refreshApplication();
+
+      showToast('Transaction deleted');
+    }
+  );
 }
 
-function clearAllTransactions() {
-  state.transactions = [];
-  saveTransactions();
-  resetTransactionForm();
-  populateCategoryFilter();
-  refreshApplication();
-  showToast('All transactions were cleared.', 'success');
+/* ---------- 9. TRANSACTION FILTERS ---------- */
+
+function getFilteredTransactions() {
+  const search = ($('searchInput')?.value || '').toLowerCase().trim();
+  const type = $('typeFilter')?.value || 'all';
+  const category = $('categoryFilter')?.value || 'all';
+  const dateFilter = $('dateFilter')?.value || 'all';
+  const sort = $('sortOption')?.value || 'newest';
+
+  let result = [...transactions];
+
+  if (search) {
+    result = result.filter(item =>
+      `${item.description || ''} ${item.category || ''} ${item.amount}`
+        .toLowerCase()
+        .includes(search)
+    );
+  }
+
+  if (type !== 'all') {
+    result = result.filter(item => item.type === type);
+  }
+
+  if (category !== 'all') {
+    result = result.filter(item => item.category === category);
+  }
+
+  const today = localDateString();
+  const currentMonth = today.slice(0, 7);
+
+  if (dateFilter === 'today') {
+    result = result.filter(item => item.date === today);
+  } else if (dateFilter === 'week') {
+    const start = new Date();
+
+    start.setDate(start.getDate() - 6);
+
+    const startDate = localDateString(start);
+
+    result = result.filter(item =>
+      item.date >= startDate && item.date <= today
+    );
+  } else if (dateFilter === 'month') {
+    result = result.filter(item =>
+      item.date?.startsWith(currentMonth)
+    );
+  } else if (dateFilter === 'custom') {
+    const start = $('startDate')?.value;
+    const end = $('endDate')?.value;
+
+    if (start) {
+      result = result.filter(item => item.date >= start);
+    }
+
+    if (end) {
+      result = result.filter(item => item.date <= end);
+    }
+  }
+
+  if (sort === 'newest') {
+    result.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  }
+
+  if (sort === 'oldest') {
+    result.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  }
+
+  if (sort === 'highest') {
+    result.sort((a, b) => b.amount - a.amount);
+  }
+
+  if (sort === 'lowest') {
+    result.sort((a, b) => a.amount - b.amount);
+  }
+
+  if (sort === 'category') {
+    result.sort((a, b) =>
+      (a.category || '').localeCompare(b.category || '')
+    );
+  }
+
+  return result;
 }
 
-function handleTableAction(event) {
-  const button = event.target.closest('button[data-action]');
-  if (!button) return;
-  const { action, id } = button.dataset;
-  if (action === 'edit') editTransaction(id);
-  if (action === 'delete') requestConfirmation('Delete this transaction?', 'This action cannot be undone.', () => deleteTransaction(id));
+function populateCategoryFilter() {
+  const select = $('categoryFilter');
+
+  if (!select) return;
+
+  const previous = select.value || 'all';
+
+  const all = [
+    ...new Set([
+      ...CATEGORIES.income,
+      ...CATEGORIES.expense
+    ])
+  ];
+
+  select.innerHTML =
+    '<option value="all">All Categories</option>' +
+    all.map(item =>
+      `<option value="${escapeHTML(item)}">${escapeHTML(item)}</option>`
+    ).join('');
+
+  select.value = all.includes(previous) ? previous : 'all';
+}
+
+function resetFilters() {
+  [
+    'searchInput',
+    'typeFilter',
+    'categoryFilter',
+    'dateFilter',
+    'sortOption',
+    'startDate',
+    'endDate'
+  ].forEach(id => {
+    const element = $(id);
+
+    if (element) {
+      element.value = [
+        'typeFilter',
+        'categoryFilter',
+        'dateFilter'
+      ].includes(id) ? 'all' : '';
+    }
+  });
+
+  $('customDateRange')?.classList.add('hidden');
+
+  renderTransactions();
+}
+
+/* ---------- 10. TRANSACTION TABLES ---------- */
+
+function transactionRow(item) {
+  const icon = CATEGORY_ICONS[item.category] || '💳';
+  const sign = item.type === 'income' ? '+' : '-';
+
+  return `
+    <tr>
+      <td>${escapeHTML(item.date)}</td>
+
+      <td>
+        <span class="category-icon">${icon}</span>
+        ${escapeHTML(item.category)}
+      </td>
+
+      <td>${escapeHTML(item.description || '—')}</td>
+
+      <td>
+        <span class="transaction-type ${item.type}">
+          ${item.type === 'income' ? 'Income' : 'Expense'}
+        </span>
+      </td>
+
+      <td class="${item.type === 'income' ? 'income-text' : 'expense-text'}">
+        ${sign}${formatCurrency(item.amount)}
+      </td>
+
+      <td>
+        <button type="button"
+          class="table-action"
+          data-edit-id="${escapeHTML(item.id)}"
+          title="Edit">✏️</button>
+
+        <button type="button"
+          class="table-action"
+          data-delete-id="${escapeHTML(item.id)}"
+          title="Delete">🗑️</button>
+      </td>
+    </tr>
+  `;
+}
+
+function renderDashboardTransactions() {
+  const body = $('transactionTableBody');
+
+  if (!body) return;
+
+  const recent = [...transactions]
+    .sort((a, b) =>
+      (b.date || '').localeCompare(a.date || '')
+    )
+    .slice(0, 5);
+
+  body.innerHTML = recent.map(transactionRow).join('');
+
+  $('transactionEmpty')?.classList.toggle(
+    'hidden',
+    recent.length > 0
+  );
+
+  $('transactionTableWrapper')?.classList.toggle(
+    'hidden',
+    recent.length === 0
+  );
+
+  setText('transactionCount', `${transactions.length} transactions`);
+}
+
+function createTransactionsPageTable() {
+  const placeholder = document.querySelector(
+    '.transaction-table-placeholder'
+  );
+
+  if (!placeholder || placeholder.dataset.tableCreated === 'true') {
+    return;
+  }
+
+  placeholder.dataset.tableCreated = 'true';
+
+  placeholder.innerHTML = `
+    <div class="table-responsive">
+      <table class="transaction-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Category</th>
+            <th>Description</th>
+            <th>Type</th>
+            <th>Amount</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+
+        <tbody id="allTransactionTableBody"></tbody>
+      </table>
+    </div>
+
+    <p id="allTransactionsEmpty" class="empty-state hidden">
+      No transactions found. Add your first transaction.
+    </p>
+
+    <p id="allTransactionsNoResults" class="empty-state hidden">
+      No transactions match your filters.
+    </p>
+  `;
+}
+
+function renderTransactions() {
+  createTransactionsPageTable();
+
+  const filtered = getFilteredTransactions();
+  const body = $('allTransactionTableBody');
+
+  if (body) {
+    body.innerHTML = filtered.map(transactionRow).join('');
+  }
+
+  const empty = $('allTransactionsEmpty');
+  const noResults = $('allTransactionsNoResults');
+
+  if (empty) {
+    empty.classList.toggle('hidden', transactions.length > 0);
+  }
+
+  if (noResults) {
+    noResults.classList.toggle(
+      'hidden',
+      !(transactions.length > 0 && filtered.length === 0)
+    );
+  }
+
+  $('noResults')?.classList.toggle(
+    'hidden',
+    !(transactions.length > 0 && filtered.length === 0)
+  );
+
+  renderDashboardTransactions();
+}
+
+/* ---------- 11. DASHBOARD ---------- */
+
+function renderDashboard() {
+  const income = getIncome();
+  const expense = getExpense();
+  const balance = income - expense;
+
+  const currentMonth = getCurrentMonthTransactions();
+
+  const monthlyIncome = getIncome(currentMonth);
+  const monthlyExpense = getExpense(currentMonth);
+
+  const monthlySavings = monthlyIncome - monthlyExpense;
+
+  const savingsPercentage = monthlyIncome > 0
+    ? Math.max(0, (monthlySavings / monthlyIncome) * 100)
+    : 0;
+
+  setText('totalIncome', formatCurrency(income));
+  setText('totalExpense', formatCurrency(expense));
+  setText('currentBalance', formatCurrency(balance));
+  setText('monthlySavings', formatCurrency(monthlySavings));
+  setText('savingsPercentage', `${savingsPercentage.toFixed(1)}%`);
+
+  renderDashboardTransactions();
+}
+
+/* ---------- 12. BUDGET MANAGEMENT ---------- */
+
+function renderBudget() {
+  const currentMonthExpenses = getExpense(
+    getCurrentMonthTransactions()
+  );
+
+  const remaining = budget - currentMonthExpenses;
+
+  const percentage = budget > 0
+    ? (currentMonthExpenses / budget) * 100
+    : 0;
+
+  setText('budgetSpent', formatCurrency(currentMonthExpenses));
+  setText('budgetRemaining', formatCurrency(remaining));
+  setText('budgetPercentage', `${percentage.toFixed(1)}%`);
+
+  const progress = $('budgetProgress');
+
+  if (progress) {
+    progress.style.width = `${Math.min(percentage, 100)}%`;
+
+    progress.setAttribute(
+      'aria-valuenow',
+      String(Math.min(percentage, 100))
+    );
+  }
+
+  const status = $('budgetStatus');
+  const message = $('budgetMessage');
+
+  if (budget <= 0) {
+    $('budgetEmpty')?.classList.remove('hidden');
+    $('budgetDetails')?.classList.add('hidden');
+
+    if (status) status.textContent = 'No budget set';
+
+    if (message) {
+      message.textContent = 'Set a monthly budget to start tracking.';
+    }
+
+    return;
+  }
+
+  $('budgetEmpty')?.classList.add('hidden');
+  $('budgetDetails')?.classList.remove('hidden');
+
+  if (percentage >= 100) {
+    if (status) status.textContent = 'Budget exceeded';
+
+    if (message) {
+      message.textContent = 'You have exceeded your monthly budget.';
+    }
+  } else if (percentage >= 80) {
+    if (status) status.textContent = 'Approaching limit';
+
+    if (message) {
+      message.textContent = 'You are close to your monthly budget limit.';
+    }
+  } else {
+    if (status) status.textContent = 'On track';
+
+    if (message) {
+      message.textContent = 'Your spending is within your budget.';
+    }
+  }
 }
 
 function handleBudgetSubmit(event) {
   event.preventDefault();
-  el.budgetError.textContent = '';
-  const value = Number(el.budgetAmount.value);
-  if (!Number.isFinite(value) || value <= 0 || value > 1000000000) {
-    el.budgetError.textContent = 'Enter a valid positive budget amount.';
-    return showToast('Please enter a valid monthly budget.', 'error');
-  }
-  state.budget = value;
-  if (saveBudget()) showToast('Monthly budget saved successfully.', 'success');
-  renderBudget();
-  generateInsights();
-  if (typeof refreshAdvancedModules === 'function') refreshAdvancedModules();
-}
 
-function calculateSummary(transactions = state.transactions) {
-  const totalIncome = sum(transactions.filter(t => t.type === 'income').map(t => t.amount));
-  const totalExpense = sum(transactions.filter(t => t.type === 'expense').map(t => t.amount));
-  const currentBalance = totalIncome - totalExpense;
-  const savingsPercentage = totalIncome > 0 ? (currentBalance / totalIncome) * 100 : 0;
-  return { totalIncome, totalExpense, currentBalance, savingsPercentage: Number.isFinite(savingsPercentage) ? savingsPercentage : 0 };
-}
+  const amount = Number($('budgetAmount')?.value);
 
-function calculateMonthlySummary(offset = 0) {
-  const target = new Date();
-  target.setMonth(target.getMonth() + offset);
-  const year = target.getFullYear();
-  const month = target.getMonth();
-  const items = state.transactions.filter(item => {
-    const date = parseLocalDate(item.date);
-    return date.getFullYear() === year && date.getMonth() === month;
-  });
-  return calculateSummary(items);
-}
-
-function renderDashboard() {
-  const summary = calculateSummary();
-  const monthly = calculateMonthlySummary(0);
-  el.totalIncome.textContent = formatCurrency(summary.totalIncome);
-  el.totalExpense.textContent = formatCurrency(summary.totalExpense);
-  el.currentBalance.textContent = formatCurrency(summary.currentBalance);
-  el.monthlySavings.textContent = formatCurrency(monthly.currentBalance);
-  el.savingsPercentage.textContent = `${formatPercentage(summary.savingsPercentage)}%`;
-}
-
-function applyFilters() {
-  const search = el.searchInput.value.trim().toLowerCase();
-  const type = el.typeFilter.value;
-  const category = el.categoryFilter.value;
-  const dateMode = el.dateFilter.value;
-  let filtered = state.transactions.filter(item => {
-    const haystack = `${item.category} ${item.description} ${item.type} ${item.amount}`.toLowerCase();
-    return (!search || haystack.includes(search)) &&
-      (type === 'all' || item.type === type) &&
-      (category === 'all' || item.category === category) &&
-      matchesDateFilter(item.date, dateMode);
-  });
-  state.filteredTransactions = sortTransactions(filtered, el.sortOption.value);
-}
-
-function matchesDateFilter(dateString, mode) {
-  if (mode === 'all') return true;
-  const date = parseLocalDate(dateString);
-  const today = startOfDay(new Date());
-  if (mode === 'today') return startOfDay(date).getTime() === today.getTime();
-  if (mode === 'week') {
-    const start = new Date(today);
-    const day = start.getDay() || 7;
-    start.setDate(start.getDate() - day + 1);
-    const end = new Date(start); end.setDate(start.getDate() + 6); end.setHours(23,59,59,999);
-    return date >= start && date <= end;
-  }
-  if (mode === 'month') return date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth();
-  if (mode === 'custom') {
-    const start = el.startDate.value ? parseLocalDate(el.startDate.value) : null;
-    const end = el.endDate.value ? parseLocalDate(el.endDate.value) : null;
-    if (start && date < start) return false;
-    if (end) { end.setHours(23,59,59,999); if (date > end) return false; }
-  }
-  return true;
-}
-
-function sortTransactions(items, mode) {
-  return [...items].sort((a, b) => {
-    if (mode === 'oldest') return parseLocalDate(a.date) - parseLocalDate(b.date) || a.createdAt - b.createdAt;
-    if (mode === 'highest') return b.amount - a.amount;
-    if (mode === 'lowest') return a.amount - b.amount;
-    if (mode === 'category') return a.category.localeCompare(b.category);
-    return parseLocalDate(b.date) - parseLocalDate(a.date) || b.createdAt - a.createdAt;
-  });
-}
-
-function renderTransactions() {
-  const hasTransactions = state.transactions.length > 0;
-  const hasResults = state.filteredTransactions.length > 0;
-  el.transactionEmpty.classList.toggle('hidden', hasTransactions);
-  el.noResults.classList.toggle('hidden', !hasTransactions || hasResults);
-  el.transactionTableWrapper.classList.toggle('hidden', !hasResults);
-  el.transactionCount.textContent = `${state.filteredTransactions.length} of ${state.transactions.length} transaction${state.transactions.length === 1 ? '' : 's'}`;
-  el.clearAllBtn.disabled = !hasTransactions;
-  el.transactionTableBody.replaceChildren();
-  state.filteredTransactions.forEach(transaction => {
-    const row = document.createElement('tr');
-    const infoCell = document.createElement('td');
-    const main = document.createElement('div'); main.className = 'transaction-main';
-    const icon = document.createElement('span'); icon.className = 'transaction-icon'; icon.innerHTML = `<i class="fa-solid ${CATEGORY_ICONS[transaction.category] || 'fa-receipt'}"></i>`;
-    const text = document.createElement('div');
-    const category = document.createElement('strong'); category.textContent = transaction.category;
-    const description = document.createElement('small'); description.textContent = transaction.description || 'No description';
-    text.append(category, description); main.append(icon, text); infoCell.append(main);
-
-    const dateCell = document.createElement('td'); dateCell.textContent = formatDate(transaction.date);
-    const typeCell = document.createElement('td');
-    const badge = document.createElement('span'); badge.className = `type-badge ${transaction.type}`; badge.innerHTML = `<i class="fa-solid ${transaction.type === 'income' ? 'fa-arrow-up' : 'fa-arrow-down'}"></i> ${capitalize(transaction.type)}`; typeCell.append(badge);
-    const amountCell = document.createElement('td'); amountCell.className = transaction.type === 'income' ? 'amount-income' : 'amount-expense'; amountCell.textContent = `${transaction.type === 'income' ? '+' : '-'}${formatCurrency(transaction.amount)}`;
-    const actionsCell = document.createElement('td');
-    const actions = document.createElement('div'); actions.className = 'row-actions';
-    actions.append(createActionButton('edit', transaction.id, 'fa-pen', 'Edit transaction'), createActionButton('delete', transaction.id, 'fa-trash', 'Delete transaction'));
-    actionsCell.append(actions);
-    row.append(infoCell, dateCell, typeCell, amountCell, actionsCell);
-    el.transactionTableBody.append(row);
-  });
-}
-
-function createActionButton(action, id, icon, label) {
-  const button = document.createElement('button');
-  button.type = 'button'; button.className = `row-action ${action}`; button.dataset.action = action; button.dataset.id = id; button.setAttribute('aria-label', label); button.title = label;
-  button.innerHTML = `<i class="fa-solid ${icon}"></i>`;
-  return button;
-}
-
-function renderBudget() {
-  el.budgetAmount.value = state.budget || '';
-  const hasBudget = state.budget > 0;
-  el.budgetEmpty.classList.toggle('hidden', hasBudget);
-  el.budgetDetails.classList.toggle('hidden', !hasBudget);
-  if (!hasBudget) return;
-  const monthlyExpense = calculateMonthlySummary(0).totalExpense;
-  const remaining = state.budget - monthlyExpense;
-  const percentage = state.budget > 0 ? (monthlyExpense / state.budget) * 100 : 0;
-  const visualPercentage = Math.min(Math.max(percentage, 0), 100);
-  let status = 'Safe', message = 'Your spending is within the planned budget.', color = 'var(--success)';
-  if (percentage > 100) { status = 'Budget Exceeded'; message = 'You have exceeded your monthly budget.'; color = 'var(--danger)'; }
-  else if (percentage > 90) { status = 'Critical'; message = 'You are very close to your monthly budget limit.'; color = 'var(--danger)'; }
-  else if (percentage >= 70) { status = 'Warning'; message = 'You are approaching your monthly budget limit.'; color = 'var(--warning)'; }
-  el.budgetSpent.textContent = formatCurrency(monthlyExpense);
-  el.budgetRemaining.textContent = formatCurrency(remaining);
-  el.budgetProgress.style.width = `${visualPercentage}%`;
-  el.budgetProgress.style.background = color;
-  el.budgetPercentage.textContent = `${formatPercentage(percentage)}% used`;
-  el.budgetStatus.textContent = status;
-  el.budgetStatus.style.color = color;
-  el.budgetStatus.style.background = `color-mix(in srgb, ${color} 14%, transparent)`;
-  el.budgetMessage.textContent = message;
-}
-
-function updateCharts() {
-  if (typeof Chart === 'undefined') return;
-  const chartText = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim();
-  const border = getComputedStyle(document.documentElement).getPropertyValue('--border').trim();
-  const primary = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
-  const success = getComputedStyle(document.documentElement).getPropertyValue('--success').trim();
-  const danger = getComputedStyle(document.documentElement).getPropertyValue('--danger').trim();
-  const filtered = state.filteredTransactions;
-  const summary = calculateSummary(filtered);
-
-  drawChart('incomeExpense', el.incomeExpenseChart, 'doughnut', {
-    labels: ['Income', 'Expense'], datasets: [{ data: [summary.totalIncome, summary.totalExpense], backgroundColor: [success, danger], borderWidth: 0 }]
-  }, { plugins: { legend: { position: 'bottom', labels: { color: chartText } }, tooltip: { callbacks: { label: context => `${context.label}: ${formatCurrency(context.raw)}` } } }, cutout: '68%' }, summary.totalIncome + summary.totalExpense > 0);
-
-  const expenseTotals = {};
-  filtered.filter(t => t.type === 'expense').forEach(t => { expenseTotals[t.category] = (expenseTotals[t.category] || 0) + t.amount; });
-  drawChart('category', el.categoryChart, 'bar', {
-    labels: Object.keys(expenseTotals), datasets: [{ label: 'Expense', data: Object.values(expenseTotals), backgroundColor: danger, borderRadius: 8 }]
-  }, chartScaleOptions(chartText, border), Object.keys(expenseTotals).length > 0);
-
-  const months = getLastMonths(6);
-  const monthlyIncome = months.map(month => sum(filtered.filter(t => t.type === 'income' && t.date.startsWith(month.key)).map(t => t.amount)));
-  const monthlyExpense = months.map(month => sum(filtered.filter(t => t.type === 'expense' && t.date.startsWith(month.key)).map(t => t.amount)));
-  drawChart('monthly', el.monthlyChart, 'bar', {
-    labels: months.map(m => m.label), datasets: [{ label: 'Income', data: monthlyIncome, backgroundColor: success, borderRadius: 7 }, { label: 'Expense', data: monthlyExpense, backgroundColor: danger, borderRadius: 7 }]
-  }, chartScaleOptions(chartText, border), monthlyIncome.some(Boolean) || monthlyExpense.some(Boolean));
-
-  const dailyTotals = {};
-  filtered.filter(t => t.type === 'expense').forEach(t => { dailyTotals[t.date] = (dailyTotals[t.date] || 0) + t.amount; });
-  const trendDates = Object.keys(dailyTotals).sort();
-  drawChart('trend', el.trendChart, 'line', {
-    labels: trendDates.map(formatDate), datasets: [{ label: 'Daily Expense', data: trendDates.map(date => dailyTotals[date]), borderColor: primary, backgroundColor: `${primary}22`, tension: .35, fill: true, pointRadius: 4 }]
-  }, chartScaleOptions(chartText, border), trendDates.length > 0);
-}
-
-function drawChart(key, canvas, type, data, options, hasData) {
-  if (state.charts[key]) state.charts[key].destroy();
-  const empty = canvas.parentElement.querySelector('.chart-empty');
-  canvas.classList.toggle('hidden', !hasData);
-  empty.classList.toggle('hidden', hasData);
-  if (!hasData) { state.charts[key] = null; return; }
-  state.charts[key] = new Chart(canvas, { type, data, options: { responsive: true, maintainAspectRatio: false, animation: { duration: 450 }, ...options } });
-}
-
-function chartScaleOptions(textColor, gridColor) {
-  return {
-    plugins: { legend: { position: 'bottom', labels: { color: textColor } }, tooltip: { callbacks: { label: context => `${context.dataset.label || context.label}: ${formatCurrency(context.raw)}` } } },
-    scales: { x: { ticks: { color: textColor }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: textColor, callback: value => compactCurrency(value) }, grid: { color: gridColor } } }
-  };
-}
-
-function generateInsights() {
-  const transactions = state.transactions;
-  el.insightsEmpty.classList.toggle('hidden', transactions.length > 0);
-  el.insightsGrid.classList.toggle('hidden', transactions.length === 0);
-  el.insightsGrid.replaceChildren();
-  if (!transactions.length) return;
-
-  const monthly = calculateMonthlySummary(0);
-  const previous = calculateMonthlySummary(-1);
-  const currentMonthExpenses = transactions.filter(t => t.type === 'expense' && isCurrentMonth(t.date));
-  const categoryTotals = {};
-  currentMonthExpenses.forEach(t => { categoryTotals[t.category] = (categoryTotals[t.category] || 0) + t.amount; });
-  const highestCategory = Object.entries(categoryTotals).sort((a, b) => b[1] - a[1])[0];
-  const averageExpense = currentMonthExpenses.length ? monthly.totalExpense / currentMonthExpenses.length : 0;
-  const insights = [];
-
-  if (highestCategory) insights.push(['fa-ranking-star', 'Highest Expense Category', `${highestCategory[0]} is your highest spending category this month at ${formatCurrency(highestCategory[1])}.`]);
-  insights.push(['fa-piggy-bank', 'Monthly Savings', monthly.totalIncome > 0 ? `You saved ${formatCurrency(monthly.currentBalance)} this month, equal to ${formatPercentage(monthly.savingsPercentage)}% of income.` : 'No income has been recorded for the current month.']);
-  if (currentMonthExpenses.length) insights.push(['fa-calculator', 'Average Expense', `Your average expense transaction this month is ${formatCurrency(averageExpense)}.`]);
-  insights.push(['fa-list-check', 'Transaction Activity', `You have recorded ${transactions.length} transaction${transactions.length === 1 ? '' : 's'} in total.`]);
-  if (previous.totalExpense > 0) {
-    const change = ((monthly.totalExpense - previous.totalExpense) / previous.totalExpense) * 100;
-    insights.push(['fa-arrow-trend-up', 'Monthly Comparison', `Expenses ${change >= 0 ? 'increased' : 'decreased'} by ${formatPercentage(Math.abs(change))}% compared with last month.`]);
-  }
-  if (state.budget > 0) {
-    const used = (monthly.totalExpense / state.budget) * 100;
-    insights.push(['fa-bullseye', 'Budget Status', `You have used ${formatPercentage(used)}% of your monthly budget.`]);
-  }
-  insights.slice(0, 8).forEach(([icon, title, text]) => {
-    const card = document.createElement('article'); card.className = 'insight-card';
-    const iconEl = document.createElement('i'); iconEl.className = `fa-solid ${icon}`;
-    const heading = document.createElement('h3'); heading.textContent = title;
-    const paragraph = document.createElement('p'); paragraph.textContent = text;
-    card.append(iconEl, heading, paragraph); el.insightsGrid.append(card);
-  });
-}
-
-function exportToCSV(transactions, scope) {
-  if (!transactions.length) return showToast('There are no transactions to export.', 'warning');
-  const headers = ['Transaction ID', 'Date', 'Type', 'Category', 'Description', 'Amount'];
-  const rows = transactions.map(t => [t.id, t.date, t.type, t.category, t.description, t.amount.toFixed(2)]);
-  const csv = [headers, ...rows].map(row => row.map(escapeCsvCell).join(',')).join('\r\n');
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url; anchor.download = `expense-tracker-${scope}-report-${toISODate(new Date())}.csv`;
-  document.body.append(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
-  showToast('CSV report exported successfully.', 'success');
-}
-
-async function importFromCSV(event) {
-  const file = event.target.files[0];
-  event.target.value = '';
-  if (!file) return;
-  if (!file.name.toLowerCase().endsWith('.csv')) return showToast('Please select a valid CSV file.', 'error');
-  try {
-    const text = await file.text();
-    const rows = parseCSV(text);
-    if (rows.length < 2) return showToast('The selected CSV file contains no transaction rows.', 'warning');
-    const headers = rows[0].map(h => h.trim().toLowerCase());
-    const indexes = {
-      id: headers.findIndex(h => h.includes('id')),
-      date: headers.findIndex(h => h === 'date'),
-      type: headers.findIndex(h => h === 'type'),
-      category: headers.findIndex(h => h === 'category'),
-      description: headers.findIndex(h => h.includes('description') || h.includes('note')),
-      amount: headers.findIndex(h => h === 'amount')
-    };
-    if ([indexes.date, indexes.type, indexes.category, indexes.amount].some(index => index < 0)) return showToast('CSV must include Date, Type, Category and Amount columns.', 'error');
-    const existingSignatures = new Set(state.transactions.map(transactionSignature));
-    const imported = []; let invalid = 0; let duplicates = 0;
-    rows.slice(1).forEach((row, index) => {
-      const item = normalizeTransaction({
-        id: indexes.id >= 0 ? row[indexes.id] : `import-${Date.now()}-${index}`,
-        date: row[indexes.date], type: row[indexes.type], category: row[indexes.category], description: indexes.description >= 0 ? row[indexes.description] : '', amount: row[indexes.amount], createdAt: Date.now() + index
-      }, index);
-      if (!item || !['income', 'expense'].includes(item.type) || !isValidDateString(item.date)) { invalid++; return; }
-      const signature = transactionSignature(item);
-      if (existingSignatures.has(signature)) { duplicates++; return; }
-      existingSignatures.add(signature); imported.push(item);
-    });
-    if (!imported.length) return showToast(`No new transactions imported. ${invalid} invalid and ${duplicates} duplicate row(s) were skipped.`, 'warning');
-    requestConfirmation('Import CSV transactions?', `${imported.length} valid transaction(s) will be added. ${invalid} invalid and ${duplicates} duplicate row(s) will be skipped. Existing data will not be overwritten.`, () => {
-      state.transactions.push(...imported); saveTransactions(); populateCategoryFilter(); refreshApplication(); showToast(`${imported.length} transaction(s) imported successfully.`, 'success');
-    });
-  } catch (error) {
-    console.error(error); showToast('The CSV file could not be read.', 'error');
-  }
-}
-
-function parseCSV(text) {
-  const rows = []; let row = []; let cell = ''; let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i], next = text[i + 1];
-    if (char === '"' && quoted && next === '"') { cell += '"'; i++; }
-    else if (char === '"') quoted = !quoted;
-    else if (char === ',' && !quoted) { row.push(cell); cell = ''; }
-    else if ((char === '\n' || char === '\r') && !quoted) {
-      if (char === '\r' && next === '\n') i++;
-      row.push(cell); if (row.some(value => value.trim() !== '')) rows.push(row); row = []; cell = '';
-    } else cell += char;
-  }
-  row.push(cell); if (row.some(value => value.trim() !== '')) rows.push(row);
-  return rows;
-}
-
-function handleFilterChange() {
-  el.customDateRange.classList.toggle('hidden', el.dateFilter.value !== 'custom');
-  refreshApplication(false);
-}
-
-function resetFilters() {
-  el.searchInput.value = ''; el.typeFilter.value = 'all'; el.categoryFilter.value = 'all'; el.dateFilter.value = 'all'; el.sortOption.value = 'newest'; el.startDate.value = ''; el.endDate.value = '';
-  el.customDateRange.classList.add('hidden'); refreshApplication(false);
-}
-
-function refreshApplication(updateCategories = false) {
-  if (updateCategories) populateCategoryFilter();
-  renderDashboard();
-  applyFilters();
-  renderTransactions();
-  renderBudget();
-  updateCharts();
-  generateInsights();
-}
-
-function requestConfirmation(title, message, action) {
-  state.pendingConfirmAction = action;
-  el.modalTitle.textContent = title; el.modalMessage.textContent = message; el.confirmModal.classList.remove('hidden');
-  el.modalCancel.focus();
-}
-function closeConfirmModal() { state.pendingConfirmAction = null; el.confirmModal.classList.add('hidden'); }
-function executeConfirmedAction() { const action = state.pendingConfirmAction; closeConfirmModal(); if (typeof action === 'function') action(); }
-
-function showToast(message, type = 'info') {
-  const toast = document.createElement('div'); toast.className = `toast ${type}`;
-  const icon = document.createElement('i'); icon.className = `fa-solid ${type === 'success' ? 'fa-circle-check' : type === 'error' ? 'fa-circle-xmark' : type === 'warning' ? 'fa-triangle-exclamation' : 'fa-circle-info'}`;
-  const text = document.createElement('p'); text.textContent = message;
-  toast.append(icon, text); el.toastContainer.append(toast);
-  setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateY(-6px)'; setTimeout(() => toast.remove(), 250); }, 3400);
-}
-
-function formatCurrency(value) {
-  const safe = Number.isFinite(Number(value)) ? Number(value) : 0;
-  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: safe % 1 === 0 ? 0 : 2 }).format(safe);
-}
-function compactCurrency(value) { return new Intl.NumberFormat('en-IN', { notation: 'compact', style: 'currency', currency: 'INR', maximumFractionDigits: 1 }).format(value); }
-function formatPercentage(value) { return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0); }
-function formatDate(dateString) { return new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }).format(parseLocalDate(dateString)); }
-function toISODate(date) { const d = new Date(date); if (Number.isNaN(d.getTime())) return toISODate(new Date()); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
-function parseLocalDate(value) { const [y,m,d] = String(value).split('-').map(Number); return new Date(y || 1970, (m || 1)-1, d || 1); }
-function isValidDateString(value) { return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && !Number.isNaN(parseLocalDate(value).getTime()); }
-function startOfDay(date) { const copy = new Date(date); copy.setHours(0,0,0,0); return copy; }
-function isCurrentMonth(dateString) { const d = parseLocalDate(dateString), now = new Date(); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); }
-function getLastMonths(count) { const result = []; const now = new Date(); for (let i = count - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); result.push({ key: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`, label: d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }) }); } return result; }
-function sum(values) { return values.reduce((total, value) => total + Number(value || 0), 0); }
-function capitalize(value) { return value.charAt(0).toUpperCase() + value.slice(1); }
-function generateId() { return window.crypto?.randomUUID?.() || `txn-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`; }
-function escapeCsvCell(value) { return `"${String(value ?? '').replace(/"/g, '""')}"`; }
-function transactionSignature(item) { return `${item.date}|${item.type}|${item.category}|${Number(item.amount).toFixed(2)}|${item.description.trim().toLowerCase()}`; }
-function debounce(fn, delay) { let timer; return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); }; }
-
-document.addEventListener('DOMContentLoaded', initializeApp);
-
-/* ================= ADVANCED FINANCE MODULES ================= */
-const ADVANCED_KEYS = {
-  goals: 'smartExpenseTrackerGoals', bills: 'smartExpenseTrackerBills', subscriptions: 'smartExpenseTrackerSubscriptions',
-  netWorth: 'smartExpenseTrackerNetWorth', profiles: 'smartExpenseTrackerProfiles', activeProfile: 'smartExpenseTrackerActiveProfile', pin: 'smartExpenseTrackerPin'
-};
-const advancedState = { goals: [], bills: [], subscriptions: [], netWorth: { assets: 0, liabilities: 0 }, profiles: {}, activeProfile: 'Personal', yearlyChart: null };
-const adv = {};
-
-function initializeAdvancedModules() {
-  ['goalForm','goalName','goalTarget','goalSaved','goalDate','goalsList','billForm','billName','billAmount','billDueDate','billsList','subscriptionForm','subscriptionName','subscriptionAmount','subscriptionCategory','subscriptionsList','subscriptionMonthly','subscriptionYearly','netWorthForm','assetsAmount','liabilitiesAmount','assetsValue','liabilitiesValue','netWorthValue','analyticsYear','yearlyMetrics','yearlyChart','healthScoreRing','healthScore','healthStatus','healthExplanation','downloadBackupBtn','restoreBackupInput','downloadPdfBtn','profileForm','profileName','profileSelect','pinForm','pinInput','lockNowBtn','pinLockOverlay','unlockPinInput','unlockBtn','unlockError','voiceEntryBtn','voiceStatus','smartSuggestions'].forEach(id => adv[id] = document.getElementById(id));
-  loadProfiles(); loadAdvancedData(); bindAdvancedEvents(); populateYearOptions(); refreshAdvancedModules();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('./service-worker.js').catch(console.error);
-}
-
-function safeJson(key, fallback) { try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; } catch { return fallback; } }
-function saveJson(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { showToast('Unable to save advanced data.', 'error'); return false; } }
-function profileKey(base) { return `${base}:${advancedState.activeProfile}`; }
-
-function loadProfiles() {
-  advancedState.profiles = safeJson(ADVANCED_KEYS.profiles, {});
-  advancedState.activeProfile = localStorage.getItem(ADVANCED_KEYS.activeProfile) || 'Personal';
-  if (!advancedState.profiles[advancedState.activeProfile]) {
-    advancedState.profiles[advancedState.activeProfile] = { transactions: state.transactions, budget: state.budget };
-    saveJson(ADVANCED_KEYS.profiles, advancedState.profiles);
-  } else {
-    const data = advancedState.profiles[advancedState.activeProfile];
-    state.transactions = Array.isArray(data.transactions) ? data.transactions.map(normalizeTransaction).filter(Boolean) : [];
-    state.budget = Number(data.budget) || 0;
-    localStorage.setItem(STORAGE_KEYS.transactions, JSON.stringify(state.transactions)); localStorage.setItem(STORAGE_KEYS.budget, String(state.budget));
-    refreshApplication(true);
-  }
-  renderProfiles();
-}
-function saveCurrentProfileSnapshot() {
-  if (!advancedState?.profiles || !advancedState.activeProfile) return;
-  advancedState.profiles[advancedState.activeProfile] = { transactions: state.transactions, budget: state.budget };
-  saveJson(ADVANCED_KEYS.profiles, advancedState.profiles);
-}
-function renderProfiles() {
-  if (!adv.profileSelect) return;
-  adv.profileSelect.replaceChildren();
-  Object.keys(advancedState.profiles).sort().forEach(name => adv.profileSelect.add(new Option(name, name, false, name === advancedState.activeProfile)));
-}
-function switchProfile(name) {
-  saveCurrentProfileSnapshot(); advancedState.activeProfile = name; localStorage.setItem(ADVANCED_KEYS.activeProfile, name);
-  const data = advancedState.profiles[name] || { transactions: [], budget: 0 };
-  state.transactions = (data.transactions || []).map(normalizeTransaction).filter(Boolean); state.budget = Number(data.budget) || 0;
-  localStorage.setItem(STORAGE_KEYS.transactions, JSON.stringify(state.transactions)); localStorage.setItem(STORAGE_KEYS.budget, String(state.budget));
-  loadAdvancedData(); populateCategoryFilter(); refreshApplication(); showToast(`Switched to ${name} profile.`, 'success');
-}
-
-function loadAdvancedData() {
-  advancedState.goals = safeJson(profileKey(ADVANCED_KEYS.goals), []);
-  advancedState.bills = safeJson(profileKey(ADVANCED_KEYS.bills), []);
-  advancedState.subscriptions = safeJson(profileKey(ADVANCED_KEYS.subscriptions), []);
-  advancedState.netWorth = safeJson(profileKey(ADVANCED_KEYS.netWorth), { assets: 0, liabilities: 0 });
-}
-function saveAdvancedData() {
-  saveJson(profileKey(ADVANCED_KEYS.goals), advancedState.goals); saveJson(profileKey(ADVANCED_KEYS.bills), advancedState.bills);
-  saveJson(profileKey(ADVANCED_KEYS.subscriptions), advancedState.subscriptions); saveJson(profileKey(ADVANCED_KEYS.netWorth), advancedState.netWorth);
-}
-
-function bindAdvancedEvents() {
-  adv.goalForm.addEventListener('submit', e => { e.preventDefault(); const name=adv.goalName.value.trim(), target=Number(adv.goalTarget.value), saved=Number(adv.goalSaved.value); if(!name||target<=0||saved<0)return showToast('Enter valid goal details.','error'); advancedState.goals.push({id:generateId(),name,target,saved,date:adv.goalDate.value}); saveAdvancedData(); e.target.reset(); renderGoals(); showToast('Savings goal added.','success'); });
-  adv.billForm.addEventListener('submit', e => { e.preventDefault(); const name=adv.billName.value.trim(), amount=Number(adv.billAmount.value), dueDate=adv.billDueDate.value; if(!name||amount<=0||!isValidDateString(dueDate))return showToast('Enter valid bill details.','error'); advancedState.bills.push({id:generateId(),name,amount,dueDate,paid:false}); saveAdvancedData(); e.target.reset(); renderBills(); showToast('Bill reminder added.','success'); });
-  adv.subscriptionForm.addEventListener('submit', e => { e.preventDefault(); const name=adv.subscriptionName.value.trim(), amount=Number(adv.subscriptionAmount.value); if(!name||amount<=0)return showToast('Enter valid subscription details.','error'); advancedState.subscriptions.push({id:generateId(),name,amount,category:adv.subscriptionCategory.value}); saveAdvancedData(); e.target.reset(); renderSubscriptions(); showToast('Subscription added.','success'); });
-  adv.netWorthForm.addEventListener('submit', e => { e.preventDefault(); const assets=Number(adv.assetsAmount.value)||0, liabilities=Number(adv.liabilitiesAmount.value)||0; if(assets<0||liabilities<0)return showToast('Values cannot be negative.','error'); advancedState.netWorth={assets,liabilities}; saveAdvancedData(); renderNetWorth(); showToast('Net worth updated.','success'); });
-  adv.goalsList.addEventListener('click', advancedListAction); adv.billsList.addEventListener('click', advancedListAction); adv.subscriptionsList.addEventListener('click', advancedListAction);
-  adv.analyticsYear.addEventListener('change', renderYearlyAnalytics);
-  adv.downloadBackupBtn.addEventListener('click', downloadBackup); adv.restoreBackupInput.addEventListener('change', restoreBackup); adv.downloadPdfBtn.addEventListener('click', downloadPdfReport);
-  adv.profileForm.addEventListener('submit', e => { e.preventDefault(); const name=adv.profileName.value.trim(); if(!name)return; if(advancedState.profiles[name])return showToast('Profile already exists.','warning'); advancedState.profiles[name]={transactions:[],budget:0}; saveJson(ADVANCED_KEYS.profiles,advancedState.profiles); e.target.reset(); renderProfiles(); switchProfile(name); });
-  adv.profileSelect.addEventListener('change', () => switchProfile(adv.profileSelect.value));
-  adv.pinForm.addEventListener('submit', e => { e.preventDefault(); const pin=adv.pinInput.value.trim(); if(!/^\d{4}$/.test(pin))return showToast('Enter exactly 4 digits.','error'); localStorage.setItem(ADVANCED_KEYS.pin, pin); e.target.reset(); showToast('PIN saved.','success'); });
-  adv.lockNowBtn.addEventListener('click', lockApplication); adv.unlockBtn.addEventListener('click', unlockApplication); adv.unlockPinInput.addEventListener('keydown', e=>{if(e.key==='Enter')unlockApplication();});
-  adv.voiceEntryBtn.addEventListener('click', startVoiceEntry);
-}
-
-function advancedListAction(e) {
-  const b=e.target.closest('button[data-action]'); if(!b)return; const {action,id}=b.dataset;
-  if(action==='delete-goal') advancedState.goals=advancedState.goals.filter(x=>x.id!==id);
-  if(action==='delete-bill') advancedState.bills=advancedState.bills.filter(x=>x.id!==id);
-  if(action==='toggle-bill') {const x=advancedState.bills.find(x=>x.id===id); if(x)x.paid=!x.paid;}
-  if(action==='delete-subscription') advancedState.subscriptions=advancedState.subscriptions.filter(x=>x.id!==id);
-  saveAdvancedData(); refreshAdvancedModules();
-}
-function emptyText(text){const p=document.createElement('p');p.className='helper-text';p.textContent=text;return p;}
-function actionButton(icon,label,action,id,danger=false){const b=document.createElement('button');b.type='button';b.className=`mini-icon-btn${danger?' danger':''}`;b.dataset.action=action;b.dataset.id=id;b.setAttribute('aria-label',label);b.innerHTML=`<i class="fa-solid ${icon}"></i>`;return b;}
-function renderGoals(){adv.goalsList.replaceChildren(); if(!advancedState.goals.length)return adv.goalsList.append(emptyText('No savings goals yet.')); advancedState.goals.forEach(g=>{const pct=Math.min(100,(g.saved/g.target)*100||0), item=document.createElement('div');item.className='stack-item';const main=document.createElement('div');main.className='stack-main';const title=document.createElement('strong');title.textContent=`${g.name} — ${formatCurrency(g.saved)} / ${formatCurrency(g.target)}`;const meta=document.createElement('small');meta.textContent=`${formatPercentage(pct)}%${g.date?` • Target ${formatDate(g.date)}`:''}`;const prog=document.createElement('div');prog.className='goal-progress';const fill=document.createElement('span');fill.style.width=`${pct}%`;prog.append(fill);main.append(title,meta,prog);item.append(main,actionButton('fa-trash','Delete goal','delete-goal',g.id,true));adv.goalsList.append(item);});}
-function renderBills(){adv.billsList.replaceChildren();if(!advancedState.bills.length)return adv.billsList.append(emptyText('No bill reminders yet.'));const today=toISODate(new Date());advancedState.bills.sort((a,b)=>a.dueDate.localeCompare(b.dueDate)).forEach(x=>{const item=document.createElement('div');item.className=`stack-item ${x.paid?'paid':''}`;const main=document.createElement('div');main.className='stack-main';const t=document.createElement('strong');t.textContent=`${x.name} — ${formatCurrency(x.amount)}`;const m=document.createElement('small');m.className=!x.paid&&x.dueDate<today?'overdue':'';m.textContent=x.paid?`Paid • ${formatDate(x.dueDate)}`:`Due ${formatDate(x.dueDate)}${x.dueDate<today?' • Overdue':''}`;main.append(t,m);const actions=document.createElement('div');actions.className='stack-actions';actions.append(actionButton(x.paid?'fa-rotate-left':'fa-check',x.paid?'Mark unpaid':'Mark paid','toggle-bill',x.id),actionButton('fa-trash','Delete bill','delete-bill',x.id,true));item.append(main,actions);adv.billsList.append(item);});}
-function renderSubscriptions(){adv.subscriptionsList.replaceChildren();const monthly=sum(advancedState.subscriptions.map(x=>x.amount));adv.subscriptionMonthly.textContent=formatCurrency(monthly);adv.subscriptionYearly.textContent=formatCurrency(monthly*12);if(!advancedState.subscriptions.length)return adv.subscriptionsList.append(emptyText('No subscriptions added.'));advancedState.subscriptions.forEach(x=>{const item=document.createElement('div');item.className='stack-item';const main=document.createElement('div');main.className='stack-main';const t=document.createElement('strong');t.textContent=`${x.name} — ${formatCurrency(x.amount)}/month`;const m=document.createElement('small');m.textContent=x.category;main.append(t,m);item.append(main,actionButton('fa-trash','Delete subscription','delete-subscription',x.id,true));adv.subscriptionsList.append(item);});}
-function renderNetWorth(){const {assets,liabilities}=advancedState.netWorth;adv.assetsValue.textContent=formatCurrency(assets);adv.liabilitiesValue.textContent=formatCurrency(liabilities);adv.netWorthValue.textContent=formatCurrency(assets-liabilities);adv.assetsAmount.value=assets||'';adv.liabilitiesAmount.value=liabilities||'';}
-
-function populateYearOptions(){const years=[...new Set([new Date().getFullYear(),...state.transactions.map(t=>parseLocalDate(t.date).getFullYear())])].sort((a,b)=>b-a);const current=Number(adv.analyticsYear.value)||new Date().getFullYear();adv.analyticsYear.replaceChildren();years.forEach(y=>adv.analyticsYear.add(new Option(y,y,false,y===current)));}
-function renderYearlyAnalytics(){const year=Number(adv.analyticsYear.value)||new Date().getFullYear(), rows=state.transactions.filter(t=>parseLocalDate(t.date).getFullYear()===year), income=sum(rows.filter(t=>t.type==='income').map(t=>t.amount)), expense=sum(rows.filter(t=>t.type==='expense').map(t=>t.amount));const months=Array.from({length:12},(_,i)=>({label:new Date(year,i,1).toLocaleDateString('en-IN',{month:'short'}),income:0,expense:0}));rows.forEach(t=>months[parseLocalDate(t.date).getMonth()][t.type]+=t.amount);const best=months.reduce((a,b)=>(b.income-b.expense)>(a.income-a.expense)?b:a,months[0]);adv.yearlyMetrics.replaceChildren();[['Annual Income',income],['Annual Expense',expense],['Annual Savings',income-expense],['Monthly Average Expense',expense/12],['Best Savings Month',best.label]].forEach(([label,value])=>{const d=document.createElement('div'),s=document.createElement('span'),st=document.createElement('strong');s.textContent=label;st.textContent=typeof value==='number'?formatCurrency(value):value;d.append(s,st);adv.yearlyMetrics.append(d);});if(advancedState.yearlyChart)advancedState.yearlyChart.destroy();const empty=adv.yearlyChart.parentElement.querySelector('.chart-empty');if(!rows.length){adv.yearlyChart.classList.add('hidden');empty.classList.remove('hidden');return;}adv.yearlyChart.classList.remove('hidden');empty.classList.add('hidden');advancedState.yearlyChart=new Chart(adv.yearlyChart,{type:'bar',data:{labels:months.map(m=>m.label),datasets:[{label:'Income',data:months.map(m=>m.income)},{label:'Expense',data:months.map(m=>m.expense)}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:getComputedStyle(document.documentElement).getPropertyValue('--text-primary')}}},scales:{x:{ticks:{color:getComputedStyle(document.documentElement).getPropertyValue('--text-muted')}},y:{beginAtZero:true,ticks:{color:getComputedStyle(document.documentElement).getPropertyValue('--text-muted'),callback:v=>compactCurrency(v)}}}}});}
-function renderHealthScore(){const summary=calculateSummary(state.transactions), monthly=state.transactions.filter(t=>isCurrentMonth(t.date)), income=sum(monthly.filter(t=>t.type==='income').map(t=>t.amount)), expense=sum(monthly.filter(t=>t.type==='expense').map(t=>t.amount));if(!state.transactions.length){adv.healthScore.textContent='0';adv.healthStatus.textContent='No Data';adv.healthExplanation.textContent='Add income, expenses and a budget to calculate your score.';adv.healthScoreRing.style.setProperty('--score','0%');return;}const savingsRate=income>0?Math.max(0,Math.min(1,(income-expense)/income)):0,budgetScore=state.budget>0?Math.max(0,Math.min(1,1-(expense/state.budget-0.7))):0.5,balanceScore=summary.currentBalance>=0?1:0;const score=Math.round((savingsRate*.5+budgetScore*.3+balanceScore*.2)*100);adv.healthScore.textContent=score;adv.healthScoreRing.style.setProperty('--score',`${score}%`);adv.healthStatus.textContent=score>=80?'Excellent':score>=60?'Good':score>=40?'Needs Attention':'Critical';adv.healthExplanation.textContent=score>=60?'Your savings and spending balance are generally healthy.':'Improve savings and reduce budget pressure to increase this score.';}
-function renderSmartSuggestions(){adv.smartSuggestions.replaceChildren();const month=state.transactions.filter(t=>isCurrentMonth(t.date)), expenses=month.filter(t=>t.type==='expense'), income=sum(month.filter(t=>t.type==='income').map(t=>t.amount)), expense=sum(expenses.map(t=>t.amount));const suggestions=[];if(!state.transactions.length)suggestions.push('Add your first transaction to receive personalised suggestions.');else{const by={};expenses.forEach(t=>by[t.category]=(by[t.category]||0)+t.amount);const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];if(top)suggestions.push(`${top[0]} is your highest expense category at ${formatCurrency(top[1])}. A 10% reduction could save ${formatCurrency(top[1]*.1)}.`);if(income>0)suggestions.push(`Your current-month savings rate is ${formatPercentage(((income-expense)/income)*100)}%. Aim for at least 20% where practical.`);if(state.budget>0){const pct=expense/state.budget*100;suggestions.push(`You have used ${formatPercentage(pct)}% of your budget.${pct>90?' Pause non-essential spending.':' Continue tracking regularly.'}`);}if(advancedState.subscriptions.length)suggestions.push(`Subscriptions cost ${formatCurrency(sum(advancedState.subscriptions.map(x=>x.amount))*12)} per year. Review unused services.`);const overdue=advancedState.bills.filter(x=>!x.paid&&x.dueDate<toISODate(new Date())).length;if(overdue)suggestions.push(`${overdue} bill reminder(s) are overdue. Mark them paid or take action.`);}suggestions.slice(0,6).forEach(text=>{const d=document.createElement('article');d.className='insight-card';const i=document.createElement('i');i.className='fa-solid fa-lightbulb';const p=document.createElement('p');p.textContent=text;d.append(i,p);adv.smartSuggestions.append(d);});}
-
-function downloadBackup(){saveCurrentProfileSnapshot();const payload={app:'Smart Expense Tracker',version:2,exportedAt:new Date().toISOString(),profiles:advancedState.profiles,activeProfile:advancedState.activeProfile,advanced:{}};Object.keys(advancedState.profiles).forEach(name=>payload.advanced[name]={goals:safeJson(`${ADVANCED_KEYS.goals}:${name}`,[]),bills:safeJson(`${ADVANCED_KEYS.bills}:${name}`,[]),subscriptions:safeJson(`${ADVANCED_KEYS.subscriptions}:${name}`,[]),netWorth:safeJson(`${ADVANCED_KEYS.netWorth}:${name}`,{assets:0,liabilities:0})});downloadBlob(JSON.stringify(payload,null,2),`smart-expense-backup-${toISODate(new Date())}.json`,'application/json');showToast('Backup downloaded.','success');}
-function restoreBackup(e){const file=e.target.files[0];e.target.value='';if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const data=JSON.parse(reader.result);if(!data.profiles||typeof data.profiles!=='object')throw new Error();requestConfirmation('Restore backup?','Existing profile data will be replaced by this backup.',()=>{advancedState.profiles=data.profiles;advancedState.activeProfile=data.activeProfile&&data.profiles[data.activeProfile]?data.activeProfile:Object.keys(data.profiles)[0];saveJson(ADVANCED_KEYS.profiles,advancedState.profiles);localStorage.setItem(ADVANCED_KEYS.activeProfile,advancedState.activeProfile);Object.entries(data.advanced||{}).forEach(([name,v])=>{saveJson(`${ADVANCED_KEYS.goals}:${name}`,v.goals||[]);saveJson(`${ADVANCED_KEYS.bills}:${name}`,v.bills||[]);saveJson(`${ADVANCED_KEYS.subscriptions}:${name}`,v.subscriptions||[]);saveJson(`${ADVANCED_KEYS.netWorth}:${name}`,v.netWorth||{assets:0,liabilities:0});});renderProfiles();switchProfile(advancedState.activeProfile);showToast('Backup restored successfully.','success');});}catch{showToast('Invalid backup file.','error');}};reader.readAsText(file);}
-function downloadBlob(content,name,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();URL.revokeObjectURL(url);}
-function downloadPdfReport(){if(!window.jspdf)return showToast('PDF library is unavailable. Check internet connection.','error');const {jsPDF}=window.jspdf,doc=new jsPDF(),summary=calculateSummary(state.transactions);doc.setFontSize(18);doc.text('Smart Personal Expense Tracker Report',14,18);doc.setFontSize(10);doc.text(`Profile: ${advancedState.activeProfile}`,14,26);doc.text(`Generated: ${new Date().toLocaleString('en-IN')}`,14,32);doc.setFontSize(12);doc.text(`Total Income: ${formatCurrency(summary.totalIncome)}`,14,44);doc.text(`Total Expense: ${formatCurrency(summary.totalExpense)}`,14,51);doc.text(`Current Balance: ${formatCurrency(summary.currentBalance)}`,14,58);doc.text(`Monthly Budget: ${formatCurrency(state.budget)}`,14,65);doc.text(`Net Worth: ${formatCurrency(advancedState.netWorth.assets-advancedState.netWorth.liabilities)}`,14,72);doc.setFontSize(11);doc.text('Recent Transactions',14,84);let y=92;state.transactions.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,18).forEach(t=>{doc.text(`${formatDate(t.date)} | ${capitalize(t.type)} | ${t.category} | ${formatCurrency(t.amount)}`.slice(0,95),14,y);y+=7;});doc.save(`expense-report-${advancedState.activeProfile}-${toISODate(new Date())}.pdf`);showToast('PDF report downloaded.','success');}
-
-function lockApplication(){const pin=localStorage.getItem(ADVANCED_KEYS.pin);if(!pin)return showToast('Set a 4-digit PIN first.','warning');adv.unlockPinInput.value='';adv.unlockError.textContent='';adv.pinLockOverlay.classList.remove('hidden');adv.unlockPinInput.focus();}
-function unlockApplication(){const pin=localStorage.getItem(ADVANCED_KEYS.pin);if(adv.unlockPinInput.value===pin){adv.pinLockOverlay.classList.add('hidden');adv.unlockError.textContent='';showToast('Application unlocked.','success');}else adv.unlockError.textContent='Incorrect PIN.';}
-function startVoiceEntry() {
-  const Recognition =
-    window.SpeechRecognition || window.webkitSpeechRecognition;
-
-  if (!Recognition) {
-    showToast("Voice recognition is not supported in this browser.", "error");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    setText('budgetError', 'Enter a valid budget amount.');
     return;
   }
 
-  const recognition = new Recognition();
+  budget = amount;
 
-  recognition.lang = "en-IN";
-  recognition.interimResults = false;
-  recognition.continuous = false;
-  recognition.maxAlternatives = 3;
+  saveBudget();
 
-  showToast("Speak now. Example: Food expense 500 rupees.", "info");
+  setText('budgetError', '');
 
-  recognition.onresult = function (event) {
-    const alternatives = Array.from(event.results[0]).map(result =>
-      result.transcript.toLowerCase().trim()
+  renderBudget();
+  renderInsights();
+
+  showToast('Monthly budget saved');
+}
+
+/* ---------- 13. CHARTS ---------- */
+
+function destroyChart(name) {
+  if (charts[name]) {
+    charts[name].destroy();
+    delete charts[name];
+  }
+}
+
+function chartAvailable() {
+  return typeof window.Chart !== 'undefined';
+}
+
+function showChartEmpty(canvasId, hasData) {
+  const canvas = $(canvasId);
+
+  const wrapper = canvas?.closest(
+    '.chart-card, .chart-container, .analytics-card'
+  );
+
+  const empty = wrapper?.querySelector('.chart-empty');
+
+  if (empty) {
+    empty.classList.toggle('hidden', hasData);
+  }
+
+  if (canvas) {
+    canvas.style.display = hasData ? '' : 'none';
+  }
+}
+
+function createChart(canvasId, name, config, hasData = true) {
+  const canvas = $(canvasId);
+
+  if (!canvas || !chartAvailable()) return;
+
+  destroyChart(name);
+
+  showChartEmpty(canvasId, hasData);
+
+  if (!hasData) return;
+
+  charts[name] = new Chart(canvas, config);
+}
+
+function renderCharts() {
+  if (!chartAvailable()) return;
+
+  const income = getIncome();
+  const expense = getExpense();
+
+  createChart('incomeExpenseChart', 'incomeExpense', {
+    type: 'doughnut',
+
+    data: {
+      labels: ['Income', 'Expense'],
+
+      datasets: [{
+        data: [income, expense],
+
+        backgroundColor: [
+          '#22c55e',
+          '#ef4444'
+        ],
+
+        borderWidth: 0
+      }]
+    },
+
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+
+      plugins: {
+        legend: {
+          position: 'bottom'
+        }
+      }
+    }
+  }, income > 0 || expense > 0);
+
+  const categoryTotals = {};
+
+  transactions
+    .filter(item => item.type === 'expense')
+    .forEach(item => {
+      categoryTotals[item.category] =
+        (categoryTotals[item.category] || 0) +
+        Number(item.amount);
+    });
+
+  const categoryLabels = Object.keys(categoryTotals);
+
+  createChart('categoryChart', 'category', {
+    type: 'doughnut',
+
+    data: {
+      labels: categoryLabels,
+
+      datasets: [{
+        data: Object.values(categoryTotals),
+
+        backgroundColor: [
+          '#8b5cf6',
+          '#06b6d4',
+          '#f59e0b',
+          '#ec4899',
+          '#22c55e',
+          '#3b82f6',
+          '#f97316',
+          '#14b8a6'
+        ],
+
+        borderWidth: 0
+      }]
+    },
+
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+
+      plugins: {
+        legend: {
+          position: 'bottom'
+        }
+      }
+    }
+  }, categoryLabels.length > 0);
+
+  const monthlyData = getLastSixMonths();
+
+  createChart('monthlyChart', 'monthly', {
+    type: 'bar',
+
+    data: {
+      labels: monthlyData.labels,
+
+      datasets: [
+        {
+          label: 'Income',
+          data: monthlyData.income,
+          backgroundColor: '#22c55e',
+          borderRadius: 6
+        },
+        {
+          label: 'Expense',
+          data: monthlyData.expense,
+          backgroundColor: '#ef4444',
+          borderRadius: 6
+        }
+      ]
+    },
+
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+
+      plugins: {
+        legend: {
+          position: 'bottom'
+        }
+      },
+
+      scales: {
+        y: {
+          beginAtZero: true
+        }
+      }
+    }
+  }, transactions.length > 0);
+
+  createChart('trendChart', 'trend', {
+    type: 'line',
+
+    data: {
+      labels: monthlyData.labels,
+
+      datasets: [{
+        label: 'Savings',
+
+        data: monthlyData.income.map((value, index) =>
+          value - monthlyData.expense[index]
+        ),
+
+        borderColor: '#8b5cf6',
+        backgroundColor: 'rgba(139,92,246,.15)',
+        fill: true,
+        tension: 0.35
+      }]
+    },
+
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+
+      plugins: {
+        legend: {
+          position: 'bottom'
+        }
+      }
+    }
+  }, transactions.length > 0);
+
+  renderYearlyChart();
+}
+
+function getLastSixMonths() {
+  const labels = [];
+  const income = [];
+  const expense = [];
+
+  for (let offset = 5; offset >= 0; offset--) {
+    const date = new Date();
+
+    date.setDate(1);
+    date.setMonth(date.getMonth() - offset);
+
+    const key =
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+
+    labels.push(
+      date.toLocaleString('en-IN', {
+        month: 'short',
+        year: '2-digit'
+      })
     );
 
-    const text = alternatives.join(" ");
-    alert("Recognized: " + text);
-console.log("Recognized:", text);
-    console.log("Voice recognized:", alternatives);
+    const monthItems = transactions.filter(item =>
+      item.date?.startsWith(key)
+    );
 
-    const amount = extractVoiceAmount(text);
+    income.push(getIncome(monthItems));
+    expense.push(getExpense(monthItems));
+  }
 
-    if (!amount) {
-      showToast(
-        `Amount not understood. Recognized: "${alternatives[0]}"`,
-        "error"
+  return {
+    labels,
+    income,
+    expense
+  };
+}
+
+function renderYearlyChart() {
+  const yearSelect = $('analyticsYear');
+
+  if (yearSelect) {
+    const previousYear = yearSelect.value;
+
+    const years = [
+      ...new Set([
+        new Date().getFullYear(),
+        ...transactions
+          .map(item => Number(item.date?.slice(0, 4)))
+          .filter(year => Number.isInteger(year) && year > 0)
+      ])
+    ].sort((a, b) => b - a);
+
+    yearSelect.innerHTML = years.map(year =>
+      `<option value="${year}">${year}</option>`
+    ).join('');
+
+    yearSelect.value = years.includes(Number(previousYear))
+      ? previousYear
+      : String(years[0]);
+  }
+
+  const year = Number(
+    yearSelect?.value || new Date().getFullYear()
+  );
+
+  const monthlyIncome = Array(12).fill(0);
+  const monthlyExpense = Array(12).fill(0);
+
+  transactions.forEach(item => {
+    if (Number(item.date?.slice(0, 4)) !== year) return;
+
+    const month = Number(item.date.slice(5, 7)) - 1;
+
+    if (month < 0 || month > 11) return;
+
+    if (item.type === 'income') {
+      monthlyIncome[month] += Number(item.amount);
+    } else {
+      monthlyExpense[month] += Number(item.amount);
+    }
+  });
+
+  const labels = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+  ];
+
+  createChart('yearlyChart', 'yearly', {
+    type: 'bar',
+
+    data: {
+      labels,
+
+      datasets: [
+        {
+          label: 'Income',
+          data: monthlyIncome,
+          backgroundColor: '#22c55e'
+        },
+        {
+          label: 'Expense',
+          data: monthlyExpense,
+          backgroundColor: '#ef4444'
+        }
+      ]
+    },
+
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+
+      plugins: {
+        legend: {
+          position: 'bottom'
+        }
+      }
+    }
+  }, transactions.some(item =>
+    item.date?.startsWith(String(year))
+  ));
+
+  const yearlyIncome = monthlyIncome.reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+  const yearlyExpense = monthlyExpense.reduce(
+    (sum, value) => sum + value,
+    0
+  );
+
+  setText(
+    'yearlyMetrics',
+    `Income: ${formatCurrency(yearlyIncome)} | Expenses: ${formatCurrency(yearlyExpense)} | Savings: ${formatCurrency(yearlyIncome - yearlyExpense)}`
+  );
+}
+
+/* ---------- 14. SAVINGS GOALS ---------- */
+
+function handleGoalSubmit(event) {
+  event.preventDefault();
+
+  const name = $('goalName')?.value.trim();
+  const target = Number($('goalTarget')?.value);
+  const saved = Number($('goalSaved')?.value || 0);
+  const date = $('goalDate')?.value;
+
+  if (
+    !name ||
+    !Number.isFinite(target) ||
+    target <= 0 ||
+    !Number.isFinite(saved) ||
+    saved < 0
+  ) {
+    showToast('Please enter valid goal details.', 'error');
+    return;
+  }
+
+  goals.push({
+    id: generateId(),
+    name,
+    target,
+    saved,
+    date
+  });
+
+  saveGoals();
+
+  $('goalForm').reset();
+
+  renderGoals();
+
+  showToast('Savings goal added');
+}
+
+function renderGoals() {
+  const container = $('goalsList');
+
+  if (!container) return;
+
+  if (!goals.length) {
+    container.innerHTML =
+      '<p class="empty-state">No savings goals yet. Create your first goal.</p>';
+
+    return;
+  }
+
+  container.innerHTML = goals.map(goal => {
+    const percent = Math.min(
+      (goal.saved / goal.target) * 100,
+      100
+    );
+
+    return `
+      <article class="goal-card">
+
+        <div class="goal-card-header">
+          <h3>${escapeHTML(goal.name)}</h3>
+
+          <button type="button" class="table-action"
+            data-delete-goal="${escapeHTML(goal.id)}"
+            aria-label="Delete goal">🗑️</button>
+        </div>
+
+        <p>
+          ${formatCurrency(goal.saved)}
+          saved of
+          ${formatCurrency(goal.target)}
+        </p>
+
+        <div class="progress-track">
+          <div class="progress-fill"
+            style="width:${percent}%"></div>
+        </div>
+
+        <p>${percent.toFixed(1)}% completed</p>
+
+        ${goal.date
+          ? `<small>Target date: ${escapeHTML(goal.date)}</small>`
+          : ''
+        }
+
+        <button type="button"
+          class="secondary-btn"
+          data-update-goal="${escapeHTML(goal.id)}">
+          Add Savings
+        </button>
+
+      </article>
+    `;
+  }).join('');
+}
+
+function addGoalSavings(id) {
+  const goal = goals.find(item => item.id === id);
+
+  if (!goal) return;
+
+  const amount = Number(
+    prompt('Enter the amount you want to add:')
+  );
+
+  if (!Number.isFinite(amount) || amount <= 0) return;
+
+  goal.saved += amount;
+
+  saveGoals();
+  renderGoals();
+
+  showToast('Goal savings updated');
+}
+
+function deleteGoal(id) {
+  askConfirmation(
+    'Delete Goal',
+    'Delete this savings goal?',
+    () => {
+      goals = goals.filter(item => item.id !== id);
+
+      saveGoals();
+      closeConfirmation();
+      renderGoals();
+
+      showToast('Goal deleted');
+    }
+  );
+}
+
+/* ---------- 15. BILL REMINDERS ---------- */
+
+function handleBillSubmit(event) {
+  event.preventDefault();
+
+  const name = $('billName')?.value.trim();
+  const amount = Number($('billAmount')?.value);
+  const dueDate = $('billDueDate')?.value;
+
+  if (
+    !name ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !dueDate
+  ) {
+    showToast('Enter valid bill details.', 'error');
+    return;
+  }
+
+  bills.push({
+    id: generateId(),
+    name,
+    amount,
+    dueDate,
+    paid: false
+  });
+
+  saveBills();
+
+  $('billForm').reset();
+
+  setDefaultDate();
+  renderBills();
+
+  showToast('Bill reminder added');
+}
+
+function renderBills() {
+  const container = $('billsList');
+
+  if (!container) return;
+
+  if (!bills.length) {
+    container.innerHTML =
+      '<p class="empty-state">No bill reminders added.</p>';
+
+    return;
+  }
+
+  const today = localDateString();
+
+  const sortedBills = [...bills].sort((a, b) =>
+    (a.dueDate || '').localeCompare(b.dueDate || '')
+  );
+
+  container.innerHTML = sortedBills.map(bill => {
+    const status = bill.paid
+      ? 'Paid'
+      : bill.dueDate < today
+        ? 'Overdue'
+        : bill.dueDate === today
+          ? 'Due today'
+          : 'Upcoming';
+
+    return `
+      <article class="bill-card">
+
+        <div>
+          <h3>${escapeHTML(bill.name)}</h3>
+          <p>${formatCurrency(bill.amount)}</p>
+          <small>Due: ${escapeHTML(bill.dueDate)}</small>
+          <span class="bill-status">${status}</span>
+        </div>
+
+        <div class="bill-actions">
+
+          ${bill.paid
+            ? ''
+            : `<button type="button"
+                class="secondary-btn"
+                data-pay-bill="${escapeHTML(bill.id)}">
+                Mark Paid
+              </button>`
+          }
+
+          <button type="button"
+            class="table-action"
+            data-delete-bill="${escapeHTML(bill.id)}">
+            🗑️
+          </button>
+
+        </div>
+
+      </article>
+    `;
+  }).join('');
+}
+
+function markBillPaid(id) {
+  const bill = bills.find(item => item.id === id);
+
+  if (!bill) return;
+
+  bill.paid = true;
+
+  saveBills();
+  renderBills();
+
+  showToast('Bill marked as paid');
+}
+
+function deleteBill(id) {
+  askConfirmation(
+    'Delete Bill',
+    'Delete this bill reminder?',
+    () => {
+      bills = bills.filter(item => item.id !== id);
+
+      saveBills();
+      closeConfirmation();
+      renderBills();
+
+      showToast('Bill reminder deleted');
+    }
+  );
+}
+
+/* ---------- 16. SUBSCRIPTIONS ---------- */
+
+function handleSubscriptionSubmit(event) {
+  event.preventDefault();
+
+  const name = $('subscriptionName')?.value.trim();
+  const amount = Number($('subscriptionAmount')?.value);
+
+  const category =
+    $('subscriptionCategory')?.value || 'Other';
+
+  const frequency = document.querySelector(
+    'input[name="subscriptionFrequency"]:checked'
+  )?.value || 'monthly';
+
+  if (
+    !name ||
+    !Number.isFinite(amount) ||
+    amount <= 0
+  ) {
+    showToast('Enter valid subscription details.', 'error');
+    return;
+  }
+
+  subscriptions.push({
+    id: generateId(),
+    name,
+    amount,
+    category,
+    frequency
+  });
+
+  saveSubscriptions();
+
+  $('subscriptionForm').reset();
+
+  renderSubscriptions();
+
+  showToast('Subscription added');
+}
+
+function renderSubscriptions() {
+  const container = $('subscriptionsList');
+
+  const monthlyTotal = subscriptions.reduce(
+    (sum, item) =>
+      sum + (
+        item.frequency === 'yearly'
+          ? item.amount / 12
+          : item.amount
+      ),
+    0
+  );
+
+  const yearlyTotal = monthlyTotal * 12;
+
+  setText('subscriptionMonthly', formatCurrency(monthlyTotal));
+  setText('subscriptionYearly', formatCurrency(yearlyTotal));
+
+  if (!container) return;
+
+  if (!subscriptions.length) {
+    container.innerHTML =
+      '<p class="empty-state">No subscriptions added.</p>';
+
+    return;
+  }
+
+  container.innerHTML = subscriptions.map(item => `
+    <article class="subscription-card">
+
+      <div>
+        <h3>${escapeHTML(item.name)}</h3>
+
+        <p>
+          ${escapeHTML(item.category)}
+          ·
+          ${escapeHTML(item.frequency)}
+        </p>
+
+        <strong>${formatCurrency(item.amount)}</strong>
+      </div>
+
+      <button type="button"
+        class="table-action"
+        data-delete-subscription="${escapeHTML(item.id)}">
+        🗑️
+      </button>
+
+    </article>
+  `).join('');
+}
+
+function deleteSubscription(id) {
+  askConfirmation(
+    'Delete Subscription',
+    'Delete this subscription?',
+    () => {
+      subscriptions = subscriptions.filter(
+        item => item.id !== id
       );
+
+      saveSubscriptions();
+      closeConfirmation();
+      renderSubscriptions();
+
+      showToast('Subscription deleted');
+    }
+  );
+}
+
+/* ---------- 17. NET WORTH ---------- */
+
+function handleNetWorthSubmit(event) {
+  event.preventDefault();
+
+  const assets = Number($('assetsAmount')?.value);
+  const liabilities = Number($('liabilitiesAmount')?.value);
+
+  if (
+    !Number.isFinite(assets) ||
+    assets < 0 ||
+    !Number.isFinite(liabilities) ||
+    liabilities < 0
+  ) {
+    showToast('Enter valid asset and liability amounts.', 'error');
+    return;
+  }
+
+  netWorth = {
+    assets,
+    liabilities
+  };
+
+  saveNetWorth();
+  renderNetWorth();
+
+  showToast('Net worth updated');
+}
+
+function renderNetWorth() {
+  setText('assetsValue', formatCurrency(netWorth.assets));
+  setText('liabilitiesValue', formatCurrency(netWorth.liabilities));
+
+  setText(
+    'netWorthValue',
+    formatCurrency(netWorth.assets - netWorth.liabilities)
+  );
+
+  if ($('assetsAmount')) {
+    $('assetsAmount').value = netWorth.assets || '';
+  }
+
+  if ($('liabilitiesAmount')) {
+    $('liabilitiesAmount').value = netWorth.liabilities || '';
+  }
+}
+
+/* ---------- 18. FINANCIAL HEALTH AND INSIGHTS ---------- */
+
+function renderInsights() {
+  const monthly = getCurrentMonthTransactions();
+
+  const income = getIncome(monthly);
+  const expense = getExpense(monthly);
+
+  const savings = income - expense;
+
+  const savingsRate = income > 0
+    ? (savings / income) * 100
+    : 0;
+
+  let score = 50;
+
+  if (income > 0) {
+    score += savingsRate >= 30 ? 30 :
+      savingsRate >= 20 ? 20 :
+      savingsRate >= 10 ? 10 :
+      savingsRate > 0 ? 5 : -15;
+  } else {
+    score -= 10;
+  }
+
+  if (budget > 0) {
+    const budgetUsage = (expense / budget) * 100;
+
+    score += budgetUsage <= 70 ? 15 :
+      budgetUsage <= 90 ? 5 :
+      budgetUsage <= 100 ? -5 : -15;
+  }
+
+  score = Math.max(
+    0,
+    Math.min(100, Math.round(score))
+  );
+
+  setText('healthScore', String(score));
+
+  const ring = $('healthScoreRing');
+
+  if (ring) {
+    ring.style.setProperty(
+      '--score',
+      `${score * 3.6}deg`
+    );
+  }
+
+  const status = score >= 80 ? 'Excellent' :
+    score >= 65 ? 'Good' :
+    score >= 45 ? 'Fair' :
+    'Needs Attention';
+
+  setText('healthStatus', status);
+
+  setText(
+    'healthExplanation',
+    'Your financial health score is based on savings and monthly budget usage.'
+  );
+
+  const suggestions = [];
+
+  if (!transactions.length) {
+    suggestions.push(
+      'Add transactions to receive personalized financial insights.'
+    );
+  } else {
+    if (income === 0) {
+      suggestions.push(
+        'Record your income to get a clearer monthly financial picture.'
+      );
+    }
+
+    if (savingsRate < 10 && income > 0) {
+      suggestions.push(
+        'Your savings rate is low. Review non-essential expenses.'
+      );
+    }
+
+    if (budget === 0) {
+      suggestions.push(
+        'Set a monthly budget to monitor your spending.'
+      );
+    } else if (expense > budget) {
+      suggestions.push(
+        'Your expenses have exceeded your budget. Review your spending categories.'
+      );
+    } else if (expense > budget * 0.8) {
+      suggestions.push(
+        'You have used more than 80% of your budget. Be careful with extra spending.'
+      );
+    }
+
+    if (savingsRate >= 20) {
+      suggestions.push(
+        'Good work! You are saving at least 20% of your monthly income.'
+      );
+    }
+
+    const categoryTotals = {};
+
+    monthly
+      .filter(item => item.type === 'expense')
+      .forEach(item => {
+        categoryTotals[item.category] =
+          (categoryTotals[item.category] || 0) +
+          Number(item.amount);
+      });
+
+    const largestCategory = Object.entries(categoryTotals)
+      .sort((a, b) => b[1] - a[1])[0];
+
+    if (largestCategory) {
+      suggestions.push(
+        `Your highest expense category this month is ${largestCategory[0]} (${formatCurrency(largestCategory[1])}).`
+      );
+    }
+  }
+
+  const grid = $('insightsGrid');
+  const empty = $('insightsEmpty');
+
+  if (grid) {
+    grid.innerHTML = suggestions.map((suggestion, index) => `
+      <article class="insight-card">
+
+        <span class="insight-number">
+          ${index + 1}
+        </span>
+
+        <p>${escapeHTML(suggestion)}</p>
+
+      </article>
+    `).join('');
+  }
+
+  if (empty) {
+    empty.classList.toggle(
+      'hidden',
+      suggestions.length > 0
+    );
+  }
+
+  $('smartSuggestions')?.classList.toggle(
+    'hidden',
+    suggestions.length === 0
+  );
+}
+
+/* ---------- 19. PROFILE MANAGEMENT ---------- */
+
+function loadProfiles() {
+  profiles = readStorage(STORAGE.profiles, ['Default']);
+
+  activeProfile = readStorage(
+    STORAGE.activeProfile,
+    'Default'
+  );
+
+  if (!Array.isArray(profiles) || !profiles.length) {
+    profiles = ['Default'];
+  }
+
+  if (!profiles.includes('Default')) {
+    profiles.unshift('Default');
+  }
+
+  if (!profiles.includes(activeProfile)) {
+    activeProfile = 'Default';
+  }
+
+  writeStorage(STORAGE.profiles, profiles);
+  writeStorage(STORAGE.activeProfile, activeProfile);
+
+  renderProfiles();
+}
+
+function renderProfiles() {
+  const select = $('profileSelect');
+
+  if (!select) return;
+
+  select.innerHTML = profiles.map(profile =>
+    `<option value="${escapeHTML(profile)}">${escapeHTML(profile)}</option>`
+  ).join('');
+
+  select.value = activeProfile;
+
+  if ($('profileName')) {
+    $('profileName').value = activeProfile;
+  }
+}
+
+function switchProfile(name) {
+  if (!profiles.includes(name)) return;
+
+  activeProfile = name;
+
+  writeStorage(STORAGE.activeProfile, activeProfile);
+
+  loadProfileData();
+  renderProfiles();
+  refreshApplication();
+
+  showToast(`Switched to ${name}`);
+}
+
+function handleProfileSubmit(event) {
+  event.preventDefault();
+
+  const name = $('profileName')?.value.trim();
+
+  if (!name) {
+    showToast('Enter a profile name.', 'error');
+    return;
+  }
+
+  if (
+    profiles.some(profile =>
+      profile.toLowerCase() === name.toLowerCase()
+    )
+  ) {
+    showToast('This profile already exists.', 'error');
+    return;
+  }
+
+  profiles.push(name);
+
+  writeStorage(STORAGE.profiles, profiles);
+
+  switchProfile(name);
+}
+
+/* ---------- 20. PIN LOCK ---------- */
+
+function handlePinSubmit(event) {
+  event.preventDefault();
+
+  const pin = $('pinInput')?.value.trim();
+
+  if (!/^\d{4,6}$/.test(pin || '')) {
+    showToast('PIN must contain 4 to 6 digits.', 'error');
+    return;
+  }
+
+  writeStorage(STORAGE.pin, pin);
+
+  $('pinInput').value = '';
+
+  showToast('PIN saved successfully');
+}
+
+function lockApplication() {
+  const pin = readStorage(STORAGE.pin, null);
+
+  if (!pin) {
+    showToast(
+      'Set a PIN before locking the application.',
+      'error'
+    );
+
+    return;
+  }
+
+  $('pinLockOverlay')?.classList.remove('hidden');
+
+  if ($('unlockPinInput')) {
+    $('unlockPinInput').value = '';
+  }
+}
+
+function unlockApplication() {
+  const savedPin = readStorage(STORAGE.pin, null);
+  const enteredPin = $('unlockPinInput')?.value.trim();
+
+  if (savedPin && enteredPin === savedPin) {
+    $('pinLockOverlay')?.classList.add('hidden');
+
+    setText('unlockError', '');
+  } else {
+    setText(
+      'unlockError',
+      'Incorrect PIN. Please try again.'
+    );
+  }
+}
+
+/* ---------- 21. FILE DOWNLOAD HELPER ---------- */
+
+function downloadFile(content, filename, type) {
+  const blob = new Blob([content], { type });
+
+  const url = URL.createObjectURL(blob);
+
+  const anchor = document.createElement('a');
+
+  anchor.href = url;
+  anchor.download = filename;
+
+  document.body.appendChild(anchor);
+
+  anchor.click();
+  anchor.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ---------- 22. BACKUP AND RESTORE ---------- */
+
+function downloadBackup() {
+  const backup = {
+    app: 'Smart Expense Tracker',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    profile: activeProfile,
+
+    data: {
+      transactions,
+      budget,
+      goals,
+      bills,
+      subscriptions,
+      netWorth
+    }
+  };
+
+  downloadFile(
+    JSON.stringify(backup, null, 2),
+    `expense-tracker-backup-${localDateString()}.json`,
+    'application/json'
+  );
+
+  showToast('Backup downloaded');
+}
+
+function restoreBackup(event) {
+  const file = event.target.files?.[0];
+
+  if (!file) return;
+
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    try {
+      const backup = JSON.parse(reader.result);
+      const data = backup.data || backup;
+
+      if (!Array.isArray(data.transactions)) {
+        throw new Error('Invalid backup file');
+      }
+
+      askConfirmation(
+        'Restore Backup',
+        'This will replace the current profile data. Continue?',
+        () => {
+          transactions = data.transactions;
+
+          budget = Number(data.budget) || 0;
+
+          goals = Array.isArray(data.goals)
+            ? data.goals
+            : [];
+
+          bills = Array.isArray(data.bills)
+            ? data.bills
+            : [];
+
+          subscriptions = Array.isArray(data.subscriptions)
+            ? data.subscriptions
+            : [];
+
+          netWorth = {
+            assets: Number(data.netWorth?.assets) || 0,
+            liabilities: Number(data.netWorth?.liabilities) || 0
+          };
+
+          saveTransactions();
+          saveBudget();
+          saveGoals();
+          saveBills();
+          saveSubscriptions();
+          saveNetWorth();
+
+          closeConfirmation();
+          refreshApplication();
+
+          showToast('Backup restored successfully');
+        }
+      );
+    } catch (error) {
+      console.error('Backup restore error:', error);
+      showToast('Invalid backup file.', 'error');
+    }
+
+    event.target.value = '';
+  };
+
+  reader.readAsText(file);
+}
+
+/* ---------- 23. CSV IMPORT AND EXPORT ---------- */
+
+function csvEscape(value) {
+  const text = String(value ?? '');
+
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function exportCSV(items = transactions) {
+  const headers = [
+    'id',
+    'type',
+    'amount',
+    'category',
+    'date',
+    'description'
+  ];
+
+  const rows = items.map(item =>
+    headers.map(header => csvEscape(item[header])).join(',')
+  );
+
+  const csv = [
+    headers.join(','),
+    ...rows
+  ].join('\n');
+
+  downloadFile(
+    csv,
+    `transactions-${localDateString()}.csv`,
+    'text/csv;charset=utf-8;'
+  );
+
+  showToast('CSV exported successfully');
+}
+
+function parseCSVLine(line) {
+  const result = [];
+
+  let current = '';
+  let insideQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+
+    if (
+      char === '"' &&
+      line[i + 1] === '"' &&
+      insideQuotes
+    ) {
+      current += '"';
+      i++;
+    } else if (char === '"') {
+      insideQuotes = !insideQuotes;
+    } else if (char === ',' && !insideQuotes) {
+      result.push(current);
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+
+  result.push(current);
+
+  return result;
+}
+
+function importCSV(event) {
+  const file = event.target.files?.[0];
+
+  if (!file) return;
+
+  const reader = new FileReader();
+
+  reader.onload = () => {
+    try {
+      const lines = String(reader.result)
+        .split(/\r?\n/)
+        .filter(Boolean);
+
+      if (lines.length < 2) {
+        throw new Error('Empty CSV');
+      }
+
+      const headers = parseCSVLine(lines[0]).map(value =>
+        value.trim().toLowerCase()
+      );
+
+      const imported = lines.slice(1).map(line => {
+        const values = parseCSVLine(line);
+
+        const record = {};
+
+        headers.forEach((header, index) => {
+          record[header] = values[index] ?? '';
+        });
+
+        return {
+          id: record.id || generateId(),
+
+          type: record.type === 'income'
+            ? 'income'
+            : 'expense',
+
+          amount: Number(record.amount),
+
+          category: record.category || 'Other Expense',
+
+          date: record.date || localDateString(),
+
+          description: record.description || '',
+
+          createdAt: new Date().toISOString()
+        };
+      }).filter(item =>
+        Number.isFinite(item.amount) &&
+        item.amount > 0 &&
+        ['income', 'expense'].includes(item.type) &&
+        !Number.isNaN(
+          new Date(`${item.date}T00:00:00`).getTime()
+        )
+      );
+
+      if (!imported.length) {
+        throw new Error('No valid transactions');
+      }
+
+      transactions = [
+        ...imported,
+        ...transactions
+      ];
+
+      saveTransactions();
+
+      refreshApplication();
+
+      showToast(
+        `${imported.length} transactions imported`
+      );
+    } catch (error) {
+      console.error('CSV import error:', error);
+      showToast(
+        'Unable to import this CSV file.',
+        'error'
+      );
+    }
+
+    event.target.value = '';
+  };
+
+  reader.readAsText(file);
+}
+
+/* ---------- 24. PDF REPORT ---------- */
+
+function downloadPDFReport() {
+  const JsPDF = window.jspdf?.jsPDF || window.jsPDF;
+
+  if (!JsPDF) {
+    showToast(
+      'PDF library is not available. Check your internet connection.',
+      'error'
+    );
+
+    return;
+  }
+
+  const pdf = new JsPDF();
+
+  const income = getIncome();
+  const expense = getExpense();
+  const balance = income - expense;
+
+  pdf.setFontSize(20);
+  pdf.text('Smart Expense Tracker', 14, 20);
+
+  pdf.setFontSize(10);
+
+  pdf.text(`Profile: ${activeProfile}`, 14, 29);
+  pdf.text(`Generated: ${new Date().toLocaleString()}`, 14, 35);
+
+  pdf.setFontSize(13);
+  pdf.text('Financial Summary', 14, 48);
+
+  pdf.setFontSize(11);
+
+  pdf.text(`Total Income: ${formatCurrency(income)}`, 14, 58);
+  pdf.text(`Total Expenses: ${formatCurrency(expense)}`, 14, 66);
+  pdf.text(`Balance: ${formatCurrency(balance)}`, 14, 74);
+  pdf.text(`Monthly Budget: ${formatCurrency(budget)}`, 14, 82);
+
+  pdf.setFontSize(13);
+  pdf.text('Transactions', 14, 96);
+
+  let y = 106;
+
+  pdf.setFontSize(9);
+
+  pdf.text('Date', 14, y);
+  pdf.text('Category', 42, y);
+  pdf.text('Type', 92, y);
+  pdf.text('Amount', 120, y);
+  pdf.text('Description', 155, y);
+
+  y += 7;
+
+  transactions.forEach(item => {
+    if (y > 280) {
+      pdf.addPage();
+      y = 20;
+    }
+
+    pdf.text(String(item.date || '').slice(0, 10), 14, y);
+    pdf.text(String(item.category || '').slice(0, 18), 42, y);
+    pdf.text(String(item.type || ''), 92, y);
+    pdf.text(formatCurrency(item.amount), 120, y);
+    pdf.text(String(item.description || '').slice(0, 22), 155, y);
+
+    y += 7;
+  });
+
+  pdf.save(
+    `expense-report-${localDateString()}.pdf`
+  );
+
+  showToast('PDF report downloaded');
+}
+
+/* ---------- 25. VOICE ENTRY ---------- */
+
+function startVoiceEntry() {
+  const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    setText(
+      'voiceStatus',
+      'Voice entry is not supported in this browser.'
+    );
+
+    showToast(
+      'Voice entry is not supported in this browser.',
+      'error'
+    );
+
+    return;
+  }
+
+  const recognition = new SpeechRecognition();
+
+  recognition.lang = 'en-IN';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  setText(
+    'voiceStatus',
+    'Listening... Speak your transaction.'
+  );
+
+  recognition.onresult = event => {
+    const spoken = event.results[0][0]
+      .transcript.toLowerCase();
+
+    const amountMatch = spoken.match(/(\d+(?:\.\d+)?)/);
+
+    if (!amountMatch) {
+      setText(
+        'voiceStatus',
+        'Could not identify an amount. Please try again.'
+      );
+
       return;
     }
 
+    const amount = Number(amountMatch[1]);
+
     const isIncome =
-      /\b(income|salary|bonus|freelance|credit|received|earning)\b/i.test(text);
+      /\b(income|salary|received|earned|credited)\b/.test(spoken);
 
-    const isExpense =
-      /\b(expense|spent|spend|food|travel|shopping|rent|bill|medical)\b/i.test(
-        text
-      );
+    const type = isIncome ? 'income' : 'expense';
 
-    const type = isIncome && !isExpense ? "income" : "expense";
+    const radio = document.querySelector(
+      `input[name="type"][value="${type}"]`
+    );
 
-    const amountInput =
-      document.getElementById("amount") ||
-      document.querySelector('input[name="amount"]');
+    if (radio) radio.checked = true;
 
-    if (amountInput) {
-      amountInput.value = amount;
-      amountInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    populateCategoryOptions();
 
-    setVoiceTransactionType(type);
-    setVoiceCategory(text, type);
-
-    const descriptionInput =
-      document.getElementById("description") ||
-      document.querySelector('textarea[name="description"]');
-
-    if (descriptionInput) {
-      descriptionInput.value = alternatives[0];
-      descriptionInput.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-
-    showToast(`Amount ₹${Number(amount).toLocaleString("en-IN")} detected.`, "success");
-  };
-
-  recognition.onerror = function (event) {
-    console.error("Voice recognition error:", event.error);
-
-    const messages = {
-      "not-allowed": "Microphone permission denied.",
-      "no-speech": "No speech detected. Please speak again.",
-      "audio-capture": "Microphone is not available.",
-      network: "Voice recognition needs an internet connection."
+    const words = {
+      food: 'Food',
+      travel: 'Travel',
+      shopping: 'Shopping',
+      bills: 'Bills',
+      rent: 'Rent',
+      salary: 'Salary',
+      freelance: 'Freelance',
+      groceries: 'Groceries',
+      education: 'Education',
+      healthcare: 'Healthcare',
+      entertainment: 'Entertainment'
     };
 
-    showToast(
-      messages[event.error] || `Voice error: ${event.error}`,
-      "error"
+    const categoryKey = Object.keys(words).find(key =>
+      spoken.includes(key)
+    );
+
+    const category = categoryKey
+      ? words[categoryKey]
+      : type === 'income'
+        ? 'Other Income'
+        : 'Other Expense';
+
+    $('amount').value = amount;
+
+    populateCategoryOptions(category);
+
+    $('category').value = category;
+    $('transactionDate').value = localDateString();
+
+    const description = spoken
+      .replace(amountMatch[0], '')
+      .replace(
+        /\b(income|expense|spent|spend|paid|salary|received|earned|credited|rupees|rupee|rs)\b/g,
+        ''
+      )
+      .trim();
+
+    if ($('description')) {
+      $('description').value = description;
+    }
+
+    setText(
+      'voiceStatus',
+      `Recognized: ${spoken}. Review and submit the transaction.`
+    );
+
+    navigateToPage('transactions');
+  };
+
+  recognition.onerror = () => {
+    setText(
+      'voiceStatus',
+      'Voice recognition failed. Please try again.'
     );
   };
-recognition.onstart = () => {
-    console.log("Started");
-};
 
-recognition.onspeechstart = () => {
-    console.log("Speech Started");
-};
+  recognition.onend = () => {
+    if (
+      ($('voiceStatus')?.textContent || '').includes('Listening')
+    ) {
+      setText('voiceStatus', 'Voice entry stopped.');
+    }
+  };
 
-recognition.onspeechend = () => {
-    console.log("Speech Ended");
-};
-
-recognition.onend = () => {
-    console.log("Recognition Ended");
-};
-recognition.onstart = () => console.log("Started");
-recognition.onaudiostart = () => console.log("Audio Started");
-recognition.onsoundstart = () => console.log("Sound Started");
-recognition.onspeechstart = () => console.log("Speech Started");
-recognition.onspeechend = () => console.log("Speech Ended");
-recognition.onerror = event => console.log("Voice Error:", event.error);
-recognition.onend = () => console.log("Recognition Ended");
   recognition.start();
 }
 
-function extractVoiceAmount(text) {
-  const cleaned = text
-    .toLowerCase()
-    .replace(/₹/g, " ")
-    .replace(/,/g, "")
-    .replace(/\brupees?\b/g, " ")
-    .replace(/\brs\.?\b/g, " ")
-    .trim();
+/* ---------- 26. PWA INSTALL ---------- */
 
-  const digitMatch = cleaned.match(/\b\d+(?:\.\d{1,2})?\b/);
+function initializeInstallPrompt() {
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
 
-  if (digitMatch) {
-    return Number(digitMatch[0]);
-  }
+    deferredInstallPrompt = event;
 
-  return wordsToNumber(cleaned);
-}
+    $('installAppBtn')?.classList.remove('hidden');
+  });
 
-function wordsToNumber(text) {
-  const smallNumbers = {
-    zero: 0,
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    eleven: 11,
-    twelve: 12,
-    thirteen: 13,
-    fourteen: 14,
-    fifteen: 15,
-    sixteen: 16,
-    seventeen: 17,
-    eighteen: 18,
-    nineteen: 19,
-    twenty: 20,
-    thirty: 30,
-    forty: 40,
-    fifty: 50,
-    sixty: 60,
-    seventy: 70,
-    eighty: 80,
-    ninety: 90
-  };
+  $('installAppBtn')?.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) {
+      showToast(
+        'Install option is not currently available.',
+        'error'
+      );
 
-  const multipliers = {
-    hundred: 100,
-    thousand: 1000,
-    lakh: 100000,
-    lakhs: 100000
-  };
-
-  const words = text
-    .replace(/-/g, " ")
-    .split(/\s+/)
-    .filter(Boolean);
-
-  let total = 0;
-  let current = 0;
-  let foundNumberWord = false;
-
-  for (const word of words) {
-    if (Object.prototype.hasOwnProperty.call(smallNumbers, word)) {
-      current += smallNumbers[word];
-      foundNumberWord = true;
-      continue;
+      return;
     }
 
-    if (word === "hundred") {
-      current = (current || 1) * 100;
-      foundNumberWord = true;
-      continue;
-    }
+    deferredInstallPrompt.prompt();
 
-    if (word === "thousand") {
-      total += (current || 1) * 1000;
-      current = 0;
-      foundNumberWord = true;
-      continue;
-    }
+    await deferredInstallPrompt.userChoice;
 
-    if (word === "lakh" || word === "lakhs") {
-      total += (current || 1) * 100000;
-      current = 0;
-      foundNumberWord = true;
-    }
-  }
+    deferredInstallPrompt = null;
 
-  const result = total + current;
-  return foundNumberWord && result > 0 ? result : null;
-}
+    $('installAppBtn')?.classList.add('hidden');
+  });
 
-function setVoiceTransactionType(type) {
-  const incomeButton =
-    document.getElementById("incomeBtn") ||
-    document.querySelector('[data-type="income"]');
-
-  const expenseButton =
-    document.getElementById("expenseBtn") ||
-    document.querySelector('[data-type="expense"]');
-
-  if (type === "income" && incomeButton) {
-    incomeButton.click();
-  }
-
-  if (type === "expense" && expenseButton) {
-    expenseButton.click();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('./service-worker.js')
+        .catch(() => {
+          // Service worker is optional.
+        });
+    });
   }
 }
 
-function setVoiceCategory(text, type) {
-  const categorySelect =
-    document.getElementById("category") ||
-    document.querySelector('select[name="category"]');
+/* ---------- 27. TABLE ACTIONS ---------- */
 
-  if (!categorySelect) return;
+function initializeTableActions() {
+  document.addEventListener('click', event => {
+    const target = event.target;
 
-  const categoryMap = {
-    food: ["food", "hotel", "restaurant", "grocery"],
-    travel: ["travel", "bus", "train", "petrol", "fuel", "taxi"],
-    shopping: ["shopping", "dress", "clothes"],
-    bills: ["bill", "electricity", "internet", "mobile"],
-    medical: ["medical", "hospital", "medicine"],
-    rent: ["rent", "house"],
-    salary: ["salary"],
-    freelance: ["freelance"],
-    bonus: ["bonus"]
-  };
+    if (!(target instanceof Element)) return;
 
-  const detectedCategory = Object.entries(categoryMap).find(([, words]) =>
-    words.some(word => text.includes(word))
+    const edit = target.closest('[data-edit-id]');
+    const remove = target.closest('[data-delete-id]');
+
+    const deleteGoalButton =
+      target.closest('[data-delete-goal]');
+
+    const updateGoalButton =
+      target.closest('[data-update-goal]');
+
+    const payBillButton =
+      target.closest('[data-pay-bill]');
+
+    const deleteBillButton =
+      target.closest('[data-delete-bill]');
+
+    const deleteSubscriptionButton =
+      target.closest('[data-delete-subscription]');
+
+    if (edit) {
+      editTransaction(edit.dataset.editId);
+    }
+
+    if (remove) {
+      deleteTransaction(remove.dataset.deleteId);
+    }
+
+    if (deleteGoalButton) {
+      deleteGoal(deleteGoalButton.dataset.deleteGoal);
+    }
+
+    if (updateGoalButton) {
+      addGoalSavings(updateGoalButton.dataset.updateGoal);
+    }
+
+    if (payBillButton) {
+      markBillPaid(payBillButton.dataset.payBill);
+    }
+
+    if (deleteBillButton) {
+      deleteBill(deleteBillButton.dataset.deleteBill);
+    }
+
+    if (deleteSubscriptionButton) {
+      deleteSubscription(
+        deleteSubscriptionButton.dataset.deleteSubscription
+      );
+    }
+  });
+}
+
+/* ---------- 28. EVENT BINDING ---------- */
+
+function bindEvents() {
+  $('transactionForm')?.addEventListener(
+    'submit',
+    handleTransactionSubmit
   );
 
-  if (!detectedCategory) return;
-
-  const wanted = detectedCategory[0];
-
-  const matchingOption = Array.from(categorySelect.options).find(option =>
-    option.value.toLowerCase().includes(wanted) ||
-    option.textContent.toLowerCase().includes(wanted)
+  $('cancelEditBtn')?.addEventListener(
+    'click',
+    resetTransactionForm
   );
 
-  if (matchingOption) {
-    categorySelect.value = matchingOption.value;
-    categorySelect.dispatchEvent(new Event("change", { bubbles: true }));
-  }
+  document.querySelectorAll('input[name="type"]').forEach(radio => {
+    radio.addEventListener('change', () => {
+      populateCategoryOptions();
+    });
+  });
+
+  $('description')?.addEventListener('input', event => {
+    setText(
+      'descriptionCount',
+      `${event.target.value.length}`
+    );
+  });
+
+  $('budgetForm')?.addEventListener(
+    'submit',
+    handleBudgetSubmit
+  );
+
+  $('goalForm')?.addEventListener(
+    'submit',
+    handleGoalSubmit
+  );
+
+  $('billForm')?.addEventListener(
+    'submit',
+    handleBillSubmit
+  );
+
+  $('subscriptionForm')?.addEventListener(
+    'submit',
+    handleSubscriptionSubmit
+  );
+
+  $('netWorthForm')?.addEventListener(
+    'submit',
+    handleNetWorthSubmit
+  );
+
+  $('profileForm')?.addEventListener(
+    'submit',
+    handleProfileSubmit
+  );
+
+  $('profileSelect')?.addEventListener('change', event => {
+    switchProfile(event.target.value);
+  });
+
+  $('pinForm')?.addEventListener(
+    'submit',
+    handlePinSubmit
+  );
+
+  $('lockNowBtn')?.addEventListener(
+    'click',
+    lockApplication
+  );
+
+  $('unlockBtn')?.addEventListener(
+    'click',
+    unlockApplication
+  );
+
+  $('downloadBackupBtn')?.addEventListener(
+    'click',
+    downloadBackup
+  );
+
+  $('restoreBackupInput')?.addEventListener(
+    'change',
+    restoreBackup
+  );
+
+  $('downloadPdfBtn')?.addEventListener(
+    'click',
+    downloadPDFReport
+  );
+
+  $('voiceEntryBtn')?.addEventListener(
+    'click',
+    startVoiceEntry
+  );
+
+  $('themeToggle')?.addEventListener(
+    'click',
+    toggleTheme
+  );
+
+  $('searchInput')?.addEventListener(
+    'input',
+    renderTransactions
+  );
+
+  [
+    'typeFilter',
+    'categoryFilter',
+    'dateFilter',
+    'sortOption',
+    'startDate',
+    'endDate'
+  ].forEach(id => {
+    $(id)?.addEventListener('change', () => {
+      if (id === 'dateFilter') {
+        $('customDateRange')?.classList.toggle(
+          'hidden',
+          $('dateFilter').value !== 'custom'
+        );
+      }
+
+      renderTransactions();
+    });
+  });
+
+  $('clearFiltersBtn')?.addEventListener(
+    'click',
+    resetFilters
+  );
+
+  $('exportAllBtn')?.addEventListener('click', () => {
+    exportCSV(transactions);
+  });
+
+  $('exportFilteredBtn')?.addEventListener('click', () => {
+    exportCSV(getFilteredTransactions());
+  });
+
+  $('importCsv')?.addEventListener(
+    'change',
+    importCSV
+  );
+
+  $('clearAllBtn')?.addEventListener('click', () => {
+    askConfirmation(
+      'Clear All Transactions',
+      'This will permanently delete all transactions in this profile. Continue?',
+      () => {
+        transactions = [];
+
+        saveTransactions();
+
+        closeConfirmation();
+        refreshApplication();
+
+        showToast('All transactions cleared');
+      }
+    );
+  });
+
+  $('analyticsYear')?.addEventListener(
+    'change',
+    renderYearlyChart
+  );
+
+  $('modalCancel')?.addEventListener(
+    'click',
+    closeConfirmation
+  );
+
+  $('modalConfirm')?.addEventListener('click', () => {
+    if (typeof pendingConfirmAction === 'function') {
+      const action = pendingConfirmAction;
+
+      pendingConfirmAction = null;
+
+      action();
+    }
+
+    closeConfirmation();
+  });
+
+  initializeTableActions();
 }
-function refreshAdvancedModules(){if(!adv.goalsList)return;renderGoals();renderBills();renderSubscriptions();renderNetWorth();populateYearOptions();renderYearlyAnalytics();renderHealthScore();renderSmartSuggestions();renderProfiles();}
+
+/* ---------- 29. REFRESH ALL PAGE DATA ---------- */
+
+function refreshApplication() {
+  renderDashboard();
+  renderTransactions();
+  renderBudget();
+  renderGoals();
+  renderBills();
+  renderSubscriptions();
+  renderNetWorth();
+  renderInsights();
+  renderCharts();
+}
+
+/* ---------- 30. APPLICATION INITIALIZATION ---------- */
+
+function initializeApp() {
+  loadTheme();
+
+  loadProfiles();
+  loadProfileData();
+
+  setDefaultDate();
+
+  populateCategoryOptions();
+  populateCategoryFilter();
+
+  initializeNavigation();
+  bindEvents();
+  initializeInstallPrompt();
+
+  refreshApplication();
+
+  console.log(
+    'Smart Expense Tracker initialized successfully.'
+  );
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener(
+    'DOMContentLoaded',
+    initializeApp
+  );
+} else {
+  initializeApp();
+}
